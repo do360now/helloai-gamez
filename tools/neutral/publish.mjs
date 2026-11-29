@@ -19,6 +19,10 @@ const priv = privateDir(args);
 const dryRun = args.includes("--dry-run");
 const allowStub = args.includes("--allow-stub-for-tests");
 const set = await readJson(path.join(priv, "seed-sets", `${setId}.json`));
+if (set.purpose !== "card") {
+  console.error(`not publishing ${setId}: its purpose is ${set.purpose ?? "(none)"}, and only card sets are published`);
+  process.exit(1);
+}
 const bench = await loadBench(set.benchmark);
 const models = await loadModels();
 

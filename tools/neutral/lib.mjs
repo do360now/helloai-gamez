@@ -1,5 +1,6 @@
 // Shared paths and helpers for the neutral runner (harness id api-text-v1).
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,4 +43,15 @@ export function median(xs) {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/**
+ * Fingerprint of everything that decides how a model is played: models.json, the runner, lib and the
+ * provider adapters. A gate pass is valid only for the fingerprint it was earned under.
+ */
+export async function harnessHash() {
+  const files = ["models.json", "run.mjs", "lib.mjs", ...(await readdir(path.join(here, "providers"))).sort().map((f) => `providers/${f}`)];
+  const h = createHash("sha256");
+  for (const f of files) h.update(f).update("\0").update(await readFile(path.join(here, f))).update("\0");
+  return h.digest("hex").slice(0, 16);
 }

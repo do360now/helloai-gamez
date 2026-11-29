@@ -1,5 +1,7 @@
 // Creates a fresh, unpublished seed set for one benchmark.
-//   node neutral/seed-set.mjs <benchmark-id> <set-id> [--n 10] [--private DIR]
+//   node neutral/seed-set.mjs <benchmark-id> <set-id> [--n 10] [--gate] [--private DIR]
+// --gate makes a throwaway gate set (purpose "gate", usually --n 1): played before a paid set, never published.
+// Without it the set is a card set (purpose "card"), which run.mjs plays only after a passing gate.
 // The seeds stay in neutral/.private/seed-sets/ (gitignored) until publish.mjs releases them, after every
 // listed model has played the whole set. Never reuse a published seed (20261022 leaked and is retired).
 import { randomInt } from "node:crypto";
@@ -28,5 +30,5 @@ try {
   process.exit(1);
 } catch {}
 await mkdir(path.dirname(file), { recursive: true });
-await writeFile(file, JSON.stringify({ id: setId, benchmark: bench.id, game: bench.game, bench: bench.bench, seeds: [...seeds], created: new Date().toISOString().slice(0, 10) }, null, 1) + "\n");
+await writeFile(file, JSON.stringify({ id: setId, purpose: args.includes("--gate") ? "gate" : "card", benchmark: bench.id, game: bench.game, bench: bench.bench, seeds: [...seeds], created: new Date().toISOString().slice(0, 10) }, null, 1) + "\n");
 console.log(`seed set ${setId}: ${n} seeds for ${bench.id} -> ${file} (private)`);

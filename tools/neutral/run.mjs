@@ -20,7 +20,7 @@
 import { chromium } from "playwright";
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_ID, OUTPUT_BUDGET, loadBench, loadModels, opt, privateDir, readJson } from "./lib.mjs";
+import { HARNESS_ID, OUTPUT_BUDGET, harnessHash, loadBench, loadModels, opt, privateDir, readJson } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const [setId, modelId] = args;
@@ -43,6 +43,14 @@ const isStub = providerName === "stub";
 if (!isStub) {
   if (!model.api_model) throw new Error(`${model.id}: api_model is not set in neutral/models.json (confirm it from the provider's docs)`);
   if (!model.reasoning) throw new Error(`${model.id}: reasoning is not set in neutral/models.json`);
+}
+// A card set with a real provider needs a passing gate earned under this exact runner and models.json.
+if (!isStub && set.purpose !== "gate") {
+  const pass = await readJson(path.join(priv, "gate-pass.json")).catch(() => null);
+  const hash = await harnessHash();
+  if (!pass) throw new Error(`no gate pass: run a gate set first (seed-set.mjs --gate, run.mjs, gate.mjs)`);
+  if (pass.stub) throw new Error("the gate pass came from an offline stub test; run a real gate");
+  if (pass.harness_hash !== hash) throw new Error(`the gate pass (${pass.date}, ${pass.harness_hash}) is for another runner or models.json (now ${hash}); run a new gate`);
 }
 const provider = await import(`./providers/${providerName}.mjs`);
 const reasoning = model.reasoning;

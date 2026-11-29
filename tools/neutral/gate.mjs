@@ -6,9 +6,10 @@
 // (helloai.com's PLAY_MAX_FALLBACK_SHARE), no truncated answers, and only its listed model serving. It also sums
 // token usage from the transcripts: x10 seeds is the per-model input to the cost estimate CMC approves.
 // A gate set is never published (publish.mjs is not run on it) and its seed is never reused.
-import { readdir, readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { loadModels, privateDir, readJson } from "./lib.mjs";
+import { harnessHash, here, loadModels, privateDir, readJson } from "./lib.mjs";
 
 const MAX_FALLBACK_SHARE = 0.05;
 const args = process.argv.slice(2);
@@ -19,6 +20,11 @@ if (!setId) {
 }
 const priv = privateDir(args);
 const set = await readJson(path.join(priv, "seed-sets", `${setId}.json`));
+const allowStub = args.includes("--allow-stub-for-tests");
+if (set.purpose !== "gate") {
+  console.error(`${setId} is not a gate set (purpose ${set.purpose ?? "(none)"})`);
+  process.exit(2);
+}
 let failed = 0;
 for (const m of await loadModels()) {
   const problems = [];
@@ -32,7 +38,7 @@ for (const m of await loadModels()) {
     const h = run.harness_stats || {};
     forced += h.fallback_moves || 0; decisions += h.decisions || 0; truncated += h.truncated || 0; refusals += h.refusals || 0;
     for (const s of run.player.served_models || []) served.add(s);
-    if (run.player.provider === "stub") problems.push("played by the offline stub");
+    if (run.player.provider === "stub" && !allowStub) problems.push("played by the offline stub");
     let lines = [];
     try { lines = (await readFile(path.join(priv, "transcripts", setId, m.id, `${seed}.jsonl`), "utf8")).trim().split("\n"); } catch {}
     for (const l of lines) {
@@ -49,5 +55,11 @@ for (const m of await loadModels()) {
   console.log(`${problems.length ? "FAIL" : "pass"} ${m.id}: forced ${forced}/${decisions}, truncated ${truncated}, refusals ${refusals}, served ${[...served].join(",") || "-"}, ` +
     `${usage.requests} requests, ${usage.input_tokens} in / ${usage.output_tokens} out tokens per ${set.seeds.length} seed(s)${problems.length ? ` -- ${problems.join("; ")}` : ""}`);
 }
-console.log(failed ? `gate failed for ${failed} model(s): do not start the paid set` : "gate passed: multiply each model's tokens by 10 seeds and its prices for the cost to approve");
+if (!failed) {
+  let commit = null;
+  try { commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
+  const pass = { date: new Date().toISOString().slice(0, 10), gate_set: setId, harness_hash: await harnessHash(), runner_commit: commit, stub: allowStub };
+  await writeFile(path.join(priv, "gate-pass.json"), JSON.stringify(pass, null, 1) + "\n");
+}
+console.log(failed ? `gate failed for ${failed} model(s): do not start the paid set` : "gate passed (gate-pass.json written): multiply each model's tokens by 10 seeds and its prices for the cost to approve");
 process.exit(failed ? 1 : 0);
