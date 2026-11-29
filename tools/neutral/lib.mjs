@@ -4,6 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const HARNESS_ID = "api-text-v1";
+/**
+ * One output budget for every provider, thinking included (on the Claude API thinking tokens count toward
+ * max_tokens). Large enough that a max-effort answer is not cut off before its action line; an answer that
+ * is cut off anyway is counted in harness_stats.truncated.
+ */
+export const OUTPUT_BUDGET = 64000;
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(here, "../..");
 

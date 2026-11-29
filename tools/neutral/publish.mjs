@@ -70,6 +70,7 @@ const results = models.map((m) => {
     ...(p.fallback_reason ? { fallback_reason: p.fallback_reason } : {}),
     ...(p.unavailable_config ? { unavailable_config: p.unavailable_config } : {}),
     restarts: runs.reduce((a, r) => a + (r.restarts?.length || 0), 0),
+    truncated: runs.reduce((a, r) => a + (r.harness_stats?.truncated || 0), 0),
     fallback_moves: runs.reduce((a, r) => a + (r.harness_stats?.fallback_moves || 0), 0),
   };
 });

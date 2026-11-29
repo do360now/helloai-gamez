@@ -6,16 +6,21 @@
 // The rules every model gets, so the column on helloai.com cards means one thing:
 // - The same system prompt and the same text board (observe().text), one single-turn request per decision.
 //   No tools, no code, no search, no conversation history: each request sees only the current board.
+// - The same output budget (OUTPUT_BUDGET tokens, thinking included) and each provider's default sampling.
 // - The reasoning setting comes from models.json (helloai CLAUDE.md "Game scores" rules) and is recorded.
-// - One attempt per seed, and the first attempt counts. A seed that was started is never replayed unless
-//   --restart-after-infra-error gives a reason (an API outage, a crash), and that reason is published in the run.
+// - One attempt per seed, and the first attempt counts. Transient API errors (429, 5xx, network) are retried
+//   inside the provider adapter, where the game does not move. If a seed still stops (a crash, a killed
+//   process), --restart-after-infra-error "<reason>" RESUMES it: the accepted actions in the transcript are
+//   re-applied and play continues from the next decision, so no decision is ever re-sampled. The reason is published.
 // - An answer that is not a legal action gets the error back, at most twice. After the third bad answer the
 //   runner plays the first legal placement and counts it in harness_stats.fallback_moves, which is published.
+//   Answers cut off by the output budget are counted separately in harness_stats.truncated.
+// - The model that actually served each answer is recorded; a seed stops if it is not the listed model.
 // - Every request and answer goes to a private transcript (neutral/.private/transcripts/).
 import { chromium } from "playwright";
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_ID, loadBench, loadModels, opt, privateDir, readJson } from "./lib.mjs";
+import { HARNESS_ID, OUTPUT_BUDGET, loadBench, loadModels, opt, privateDir, readJson } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const [setId, modelId] = args;
@@ -34,16 +39,20 @@ if (bench.game !== "block-drop") throw new Error("api-text-v1 has a prompt for b
 const model = (await loadModels()).find((m) => m.id === modelId);
 if (!model) throw new Error(`${modelId} is not in neutral/models.json`);
 const providerName = providerOverride || model.provider;
-if (providerName !== "stub") {
+const isStub = providerName === "stub";
+if (!isStub) {
   if (!model.api_model) throw new Error(`${model.id}: api_model is not set in neutral/models.json (confirm it from the provider's docs)`);
   if (!model.reasoning) throw new Error(`${model.id}: reasoning is not set in neutral/models.json`);
 }
 const provider = await import(`./providers/${providerName}.mjs`);
 const reasoning = model.reasoning;
 
+// Written here, not taken from data/benchmarks.json: that text names the public benchmark seed, and these
+// runs are on a private seed set.
 const SYSTEM = [
-  "You are playing Block Drop, a falling-block puzzle, on play.helloai.com.",
-  `Benchmark: ${bench.title}. ${bench.rules}`,
+  "You are playing Block Drop, a falling-block puzzle.",
+  "The game lasts 40 pieces. Highest score wins; if the stack reaches the top the game ends early.",
+  "There is no gravity and no clock: the game waits for your decision on every piece.",
   "Scoring: 100 / 300 / 500 / 800 points for clearing 1 / 2 / 3 / 4 lines at once, times the level; the level goes up every 10 lines. A hard drop also scores 2 points per row fallen.",
   "Each turn you see the board as text and choose one action for the current piece:",
   "- `place R C`: rotate clockwise to rotation R (0 to 3), move so the piece's leftmost cell is in column C, and hard drop.",
@@ -66,6 +75,12 @@ function prompt(obs, error) {
   if (error) lines.push("", `Your previous answer was not used: ${error}. Answer again with one legal action on the last line.`);
   return lines.join("\n");
 }
+/** The provider may report a dated or suffixed id; anything else is a different model. */
+function servedOk(served) {
+  if (isStub) return true;
+  if (model.served_model_pattern) return new RegExp(model.served_model_pattern).test(served || "");
+  return served === model.api_model || (typeof served === "string" && served.startsWith(`${model.api_model}-`));
+}
 
 const browser = await chromium.launch();
 const today = new Date().toISOString().slice(0, 10);
@@ -76,11 +91,15 @@ try {
     const marker = path.join(priv, "attempts", setId, model.id, `${seed}.started`);
     const transcript = path.join(priv, "transcripts", setId, model.id, `${seed}.jsonl`);
     if (await exists(runFile)) { results.push((await readJson(runFile)).score); continue; }
+
+    // Resume state from the transcript when this seed was started before.
     let restarts = [];
+    let log = [];
     if (await exists(marker)) {
       restarts = JSON.parse(await readFile(marker, "utf8")).restarts || [];
-      if (!restartReason) throw new Error(`seed ${seed} was started and did not finish; the first attempt counts. Re-run only with --restart-after-infra-error "<reason>", which is published with the run.`);
+      if (!restartReason) throw new Error(`seed ${seed} was started and did not finish. Resume it with --restart-after-infra-error "<reason>"; the reason is published with the run.`);
       restarts.push({ date: today, reason: restartReason });
+      if (await exists(transcript)) log = (await readFile(transcript, "utf8")).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
     }
     await mkdir(path.dirname(marker), { recursive: true });
     await writeFile(marker, JSON.stringify({ started: new Date().toISOString(), restarts }) + "\n");
@@ -90,24 +109,60 @@ try {
     await page.goto(`${base}/games/${bench.game}/?agent=1&seed=${seed}&bench=${bench.bench}`);
     await page.waitForFunction(() => window.arcade && window.arcade.observe().ready);
     let obs = await page.evaluate(() => window.arcade.observe());
-    const stats = { decisions: 0, invalid_responses: 0, refusals: 0, fallback_moves: 0 };
+
+    const stats = { decisions: 0, invalid_responses: 0, truncated: 0, refusals: 0, fallback_moves: 0, resumed_decisions: 0 };
+    const servedModels = new Set();
+    // Re-apply every decision the model already made; count what the transcript recorded.
+    const accepted = log.filter((e) => e.type === "accepted");
+    for (const e of log.filter((x) => x.type === "answer")) {
+      if (e.served_model) servedModels.add(e.served_model);
+      if (e.truncated) stats.truncated++;
+      if (e.stop_reason === "refusal") stats.refusals++;
+      if (!e.valid) stats.invalid_responses++;
+    }
+    for (const e of accepted) {
+      obs = await page.evaluate((a) => window.arcade.act(a), e.action);
+      if (!obs.ok) throw new Error(`resume: ${e.action}: ${obs.error}`);
+      stats.decisions++;
+      stats.resumed_decisions++;
+      if (e.fallback) stats.fallback_moves++;
+    }
+    // Answers already given for the decision that was in progress when the seed stopped.
+    const pending = log.filter((e) => e.type === "answer" && e.decision === accepted.length + 1);
+
     while (!obs.over) {
       stats.decisions++;
+      const decision = stats.decisions;
       let action = null;
       let error = null;
-      for (let tryNo = 0; tryNo < 3 && !action; tryNo++) {
+      const earlier = decision === accepted.length + 1 ? pending : [];
+      let tryNo = earlier.length;
+      if (earlier.length) error = earlier.at(-1).error ?? null;
+      for (; tryNo < 3 && !action; tryNo++) {
         const p = prompt(obs, error);
-        const answer = await provider.complete({ model, reasoning, system: SYSTEM, prompt: p, observation: obs });
-        await appendFile(transcript, JSON.stringify({ decision: stats.decisions, try: tryNo + 1, prompt: p, ...answer }) + "\n");
-        if (answer.stop_reason === "refusal") stats.refusals++;
-        const parsed = parseAction(answer.text);
-        if (parsed && legal(obs, parsed)) action = parsed;
-        else {
-          stats.invalid_responses++;
-          error = parsed ? `"${parsed}" is not legal now` : "no action on the last line";
+        const answer = await provider.complete({ model, reasoning, system: SYSTEM, prompt: p, observation: obs, maxTokens: OUTPUT_BUDGET });
+        if (answer.served_model) servedModels.add(answer.served_model);
+        if (!servedOk(answer.served_model)) {
+          await appendFile(transcript, JSON.stringify({ type: "answer", decision, try: tryNo + 1, prompt: p, ...answer, valid: false, error: "served by another model" }) + "\n");
+          throw new Error(`${model.id}: answer served by ${answer.served_model}, not ${model.api_model}; seed ${seed} stopped`);
         }
+        const truncated = answer.stop_reason === "max_tokens" || answer.stop_reason === "length";
+        const parsed = truncated ? null : parseAction(answer.text);
+        const valid = !!parsed && legal(obs, parsed);
+        if (!valid) {
+          error = truncated
+            ? `the answer was cut off at the ${OUTPUT_BUDGET}-token output budget`
+            : parsed ? `"${parsed}" is not legal now` : "no action on the last line";
+        }
+        await appendFile(transcript, JSON.stringify({ type: "answer", decision, try: tryNo + 1, prompt: p, ...answer, truncated, valid, error: valid ? null : error }) + "\n");
+        if (truncated) stats.truncated++;
+        if (answer.stop_reason === "refusal") stats.refusals++;
+        if (valid) action = parsed;
+        else stats.invalid_responses++;
       }
-      if (!action) { action = obs.placements[0]; stats.fallback_moves++; }
+      const fallback = !action;
+      if (fallback) { action = obs.placements[0]; stats.fallback_moves++; }
+      await appendFile(transcript, JSON.stringify({ type: "accepted", decision, action, fallback }) + "\n");
       obs = await page.evaluate((a) => window.arcade.act(a), action);
       if (!obs.ok) throw new Error(`${action}: ${obs.error}`);
     }
@@ -120,10 +175,13 @@ try {
         id: `neutral-${model.id}`,
         name: model.name,
         kind: "llm",
-        model: providerName === "stub" ? "stub" : model.api_model,
+        model: isStub ? "stub" : model.api_model,
+        served_models: [...servedModels].sort(),
         provider: providerName,
-        harness: `${HARNESS_ID}: tools/neutral/run.mjs, same prompt and text board for every model, one request per decision, no tools, no history`,
+        harness: `${HARNESS_ID}: tools/neutral/run.mjs, same prompt and text board for every model, one request per decision, no tools, no history, ${OUTPUT_BUDGET}-token output budget, provider-default sampling`,
         harness_id: HARNESS_ID,
+        output_budget: OUTPUT_BUDGET,
+        sampling: "provider-default",
         reasoning,
         reasoning_source: model.reasoning_source,
         ...(model.fallback_reason ? { fallback_reason: model.fallback_reason } : {}),
@@ -141,7 +199,7 @@ try {
     await mkdir(path.dirname(runFile), { recursive: true });
     await writeFile(runFile, JSON.stringify(record) + "\n");
     results.push(run.score);
-    console.log(`${model.name} seed ${seed}: score ${run.score} (${stats.invalid_responses} invalid, ${stats.fallback_moves} fallback moves)`);
+    console.log(`${model.name} seed ${seed}: score ${run.score} (${stats.invalid_responses} invalid, ${stats.truncated} truncated, ${stats.fallback_moves} fallback moves${stats.resumed_decisions ? `, resumed after ${stats.resumed_decisions} decisions` : ""})`);
   }
 } finally {
   await browser.close();
