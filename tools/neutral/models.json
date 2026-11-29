@@ -1,11 +1,116 @@
 {
-  "_note": "The six models helloai.com lists, as the neutral runner api-text-v1 plays them. reasoning follows the rules in helloai CLAUDE.md 'Game scores': the setting the model's own Elo was measured at (elo_source.config), else the provider's highest generally available setting with a stated fallback_reason. api_model null means nobody has confirmed the provider's model id yet; the runner refuses to play that model until it is filled from the provider's own docs.",
-  "models": [
-    { "id": "gemini", "name": "Gemini 4 Argon", "provider": "openai-compat", "base_url": null, "key_env": "GEMINI_API_KEY", "api_model": null, "reasoning": "high", "reasoning_source": "elo_config", "verified": false },
-    { "id": "claude", "name": "Claude Opus 5.5", "provider": "anthropic", "key_env": "ANTHROPIC_API_KEY", "api_model": "claude-opus-5-5", "reasoning": "high", "reasoning_source": "elo_config", "verified": true },
-    { "id": "fable", "name": "Claude Fable 5.2", "provider": "anthropic", "key_env": "ANTHROPIC_API_KEY", "api_model": "claude-fable-5-2", "reasoning": "max", "reasoning_source": "elo_config", "verified": true },
-    { "id": "muse", "name": "Muse Spark 1.3", "provider": "openai-compat", "base_url": null, "key_env": "MUSE_API_KEY", "api_model": null, "reasoning": "max", "reasoning_source": "elo_config", "verified": false },
-    { "id": "qwen", "name": "Qwen4-Max", "provider": "openai-compat", "base_url": null, "key_env": "DASHSCOPE_API_KEY", "api_model": null, "reasoning": null, "reasoning_source": "fallback_highest", "fallback_reason": "no_config", "verified": false },
-    { "id": "grok", "name": "Grok 4.7", "provider": "openai-compat", "base_url": null, "key_env": "XAI_API_KEY", "api_model": null, "reasoning": "xhigh", "reasoning_source": "elo_config", "verified": false }
-  ]
+ "_note": "The six models helloai.com lists, as the neutral runner api-text-v1 plays them. reasoning follows helloai CLAUDE.md 'Game scores': the setting the model's own Elo was measured at (elo_source.config), else the provider's highest generally available setting with a fallback_reason. docs_checked = the date these fields were read from the provider's own docs; live_checked stays null until smoke.mjs/gate.mjs have run with a key. max_tokens_param null means the provider documents no output cap on its OpenAI-compatible endpoint, so none is sent and the provider default applies (recorded in each run). served_model_pattern is unset everywhere because no provider documents the response `model` value; set it only from a live smoke.mjs result.",
+ "models": [
+  {
+   "id": "gemini",
+   "name": "Gemini 4 Argon",
+   "provider": "openai-compat",
+   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "key_env": "GEMINI_API_KEY",
+   "api_model": "gemini-4-argon",
+   "reasoning": "high",
+   "reasoning_source": "elo_config",
+   "reasoning_param": "reasoning_effort",
+   "max_tokens_param": null,
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "docs": [
+    "https://aistudio.google.com/docs/openai",
+    "https://aistudio.google.com/docs/thinking",
+    "https://aistudio.google.com/docs/models/gemini-4-argon"
+   ],
+   "notes": "reasoning_effort high maps to thinking_level high; Argon accepts low/medium/high. The compatible endpoint documents no output-cap parameter, so none is sent. Google's pages disagree on Argon's synchronous output cap (65,536 on the model page, 32,768 for non-streaming on the thinking page); thinking counts toward it on the native API. The gate's truncated count will show whether that bites."
+  },
+  {
+   "id": "claude",
+   "name": "Claude Opus 5.5",
+   "provider": "anthropic",
+   "key_env": "ANTHROPIC_API_KEY",
+   "api_model": "claude-opus-5-5",
+   "reasoning": "high",
+   "reasoning_source": "elo_config",
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "max_tokens_param": "max_tokens",
+   "notes": "output_config.effort; thinking counts toward max_tokens (Claude docs, thinking page)."
+  },
+  {
+   "id": "fable",
+   "name": "Claude Fable 5.2",
+   "provider": "anthropic",
+   "key_env": "ANTHROPIC_API_KEY",
+   "api_model": "claude-fable-5-2",
+   "reasoning": "max",
+   "reasoning_source": "elo_config",
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "max_tokens_param": "max_tokens",
+   "notes": "output_config.effort; thinking counts toward max_tokens (Claude docs, thinking page)."
+  },
+  {
+   "id": "muse",
+   "name": "Muse Spark 1.3",
+   "provider": "openai-compat",
+   "base_url": "https://api.meta.ai/v1",
+   "key_env": "MODEL_API_KEY",
+   "api_model": "muse-spark-1.3",
+   "reasoning": "max",
+   "reasoning_source": "elo_config",
+   "reasoning_param": "reasoning_effort",
+   "max_tokens_param": "max_completion_tokens",
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "docs": [
+    "https://dev.meta.ai/docs/reasoning",
+    "https://dev.meta.ai/docs/muse-spark",
+    "https://dev.meta.ai/docs/api-reference/chat-completions/schemas"
+   ],
+   "notes": "Not the -contributor variant (no max reasoning, prompts may train Meta models). 'max' is documented for muse-spark-1.3 and not labelled preview; the docs do not say 'generally available' in words. max_completion_tokens counts reasoning and visible output. An older cookbook page contradicts the levels and is treated as stale."
+  },
+  {
+   "id": "qwen",
+   "name": "Qwen4-Max",
+   "provider": "openai-compat",
+   "base_url": null,
+   "key_env": "DASHSCOPE_API_KEY",
+   "api_model": "qwen4-max",
+   "reasoning": "xhigh",
+   "reasoning_source": "fallback_highest",
+   "fallback_reason": "no_config",
+   "base_url_options": [
+    "https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1 (Alibaba Cloud Model Studio, Singapore)",
+    "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1 (QwenCloud, Singapore)"
+   ],
+   "reasoning_param": "reasoning_effort",
+   "max_tokens_param": "max_completion_tokens",
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "docs": [
+    "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen4-max",
+    "https://docs.qwencloud.com/developer-guides/getting-started/latest-model",
+    "https://www.alibabacloud.com/help/en/model-studio/deep-thinking"
+   ],
+   "notes": "Fallback highest: reasoning_effort accepts low/high/xhigh (max maps to xhigh); xhigh is the highest listed. Thinking is on by default. Default thinking_budget is 131072, which is above the 64000 OUTPUT_BUDGET, so long thinking could be cut off; max_completion_tokens counts thinking and answer. base_url depends on which account holds the key (Model Studio with a workspace id, or QwenCloud); keys are region-specific."
+  },
+  {
+   "id": "grok",
+   "name": "Grok 4.7",
+   "provider": "openai-compat",
+   "base_url": "https://api.x.ai/v1",
+   "key_env": "XAI_API_KEY",
+   "api_model": "grok-4.7",
+   "reasoning": "xhigh",
+   "reasoning_source": "elo_config",
+   "reasoning_param": "reasoning_effort",
+   "max_tokens_param": "max_completion_tokens",
+   "docs_checked": "2026-11-29",
+   "live_checked": null,
+   "docs": [
+    "https://docs.x.ai/developers/model-capabilities/text/reasoning",
+    "https://docs.x.ai/docs/models",
+    "https://docs.x.ai/developers/rest-api-reference/inference/chat-completions"
+   ],
+   "notes": "xhigh is accepted on grok-4.7 (default high). max_completion_tokens caps visible output only on xAI: reasoning tokens do not count, unlike Anthropic, Meta and Qwen. max_tokens is deprecated. The base URL comes from the docs' SDK example."
+  }
+ ]
 }

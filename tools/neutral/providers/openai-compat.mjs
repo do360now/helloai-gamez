@@ -1,8 +1,7 @@
 // Chat-completions adapter for providers that expose an OpenAI-compatible endpoint.
-// UNVERIFIED: the base URL, the model id, the name of the reasoning parameter and the name of the output-cap
-// parameter differ per provider and must be confirmed from each provider's own docs before a paid run
-// (models.json "verified": false). Defaults: `reasoning_effort` and `max_tokens`; override with
-// models.json `reasoning_param` / `max_tokens_param`.
+// Per-provider fields come from models.json, read from each provider's own docs (docs_checked) and not yet
+// tried live (live_checked). `max_tokens_param: null` sends no output cap (the provider documents none on
+// this endpoint); a missing key falls back to `max_completion_tokens`.
 // Transient errors (429, 5xx, network) are retried here with backoff; the game does not move meanwhile, so a
 // retry is not a second attempt. Any other HTTP error stops the seed.
 const RETRIES = 8;
@@ -15,7 +14,7 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
     model: model.api_model,
     messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
     [model.reasoning_param || "reasoning_effort"]: reasoning,
-    [model.max_tokens_param || "max_tokens"]: maxTokens,
+    ...(model.max_tokens_param === null ? {} : { [model.max_tokens_param || "max_completion_tokens"]: maxTokens }),
   });
   const started = Date.now();
   for (let attempt = 0; ; attempt++) {
