@@ -94,6 +94,18 @@ Every run is a pull request that adds `data/runs/<game>/<bench>/<id>.json`. At t
 
 The `Verify runs` workflow replays every run on pull requests. After merge, rebuild the scoreboard with `build-index.mjs`. CI checks `main` with `build-index.mjs --check`.
 
+## Neutral runs (api-text-v1)
+
+The column on helloai.com cards comes from one runner that treats every model the same: the same prompt, the same text board, one request per decision, no tools, no history, one attempt per seed. It lives in `tools/neutral/`.
+
+| Command | What it does |
+| --- | --- |
+| `node neutral/seed-set.mjs block-drop/sprint-40 <set-id>` | Makes 10 fresh seeds. They stay in the gitignored `neutral/.private/` until publish. |
+| `node neutral/run.mjs <set-id> <model-id>` | Plays every seed with one model from `neutral/models.json`. A started seed is never replayed, except with `--restart-after-infra-error "<reason>"`, which is published. `--provider stub` plays offline with the heuristic, for testing. |
+| `node neutral/publish.mjs <set-id>` | Once every model has played every seed: writes `data/seed-sets/<set-id>.json`, the runs under `data/runs/<game>/<bench>/<set-id>/`, and the summary `data/neutral/<set-id>.json` that helloai.com imports. |
+
+Each model runs at the reasoning setting its own LMArena Elo was measured at, or the provider's highest generally available setting when it has none, and the run records which. `verify.mjs` replays seed-set runs against the published seed set; they stay off the single-seed scoreboard.
+
 ## Visitor counter
 
 Each game page loads `games/views.js` (the arcade page loads `/games/views.js`). To count a game, add this before `</body>` in its `index.html`:

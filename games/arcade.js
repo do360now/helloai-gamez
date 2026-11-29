@@ -34,7 +34,8 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   var replayPath = params.get("replay");
-  if (replayPath && !/^\/?data\/runs\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9._-]+\.json$/.test(replayPath)) replayPath = null;
+  // A neutral seed-set run sits one folder deeper: data/runs/<game>/<bench>/<seed-set>/<file>.json.
+  if (replayPath && !/^\/?data\/runs\/[a-z0-9-]+\/[a-z0-9-]+\/(?:[a-z0-9-]+\/)?[a-z0-9._-]+\.json$/.test(replayPath)) replayPath = null;
   var seed = parseSeed(params.get("seed"));
   var explicitSeed = seed !== null;
   if (seed === null) seed = (Math.random() * 4294967296) >>> 0;

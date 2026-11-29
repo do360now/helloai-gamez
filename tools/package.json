@@ -14,5 +14,8 @@
   },
   "devDependencies": {
     "playwright": "1.48.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
   }
 }

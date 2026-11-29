@@ -33,7 +33,13 @@ for (const file of files) {
   const problems = [];
   const bench = benchmarks.find((b) => b.game === run.game && b.bench === run.bench);
   if (!bench) problems.push(`no benchmark ${run.game}/${run.bench}`);
-  else if (bench.seed !== run.seed) problems.push(`seed ${run.seed} is not the benchmark seed ${bench.seed}`);
+  else if (run.seed_set) {
+    // A neutral run (tools/neutral/) plays a published seed set instead of the benchmark seed.
+    const set = await readFile(path.join(root, "data/seed-sets", `${run.seed_set}.json`), "utf8").then(JSON.parse, () => null);
+    if (!set) problems.push(`seed set ${run.seed_set} is not published in data/seed-sets/`);
+    else if (set.game !== run.game || set.bench !== run.bench) problems.push(`seed set ${run.seed_set} is for ${set.game}/${set.bench}`);
+    else if (!set.seeds.includes(run.seed)) problems.push(`seed ${run.seed} is not in seed set ${run.seed_set}`);
+  } else if (bench.seed !== run.seed) problems.push(`seed ${run.seed} is not the benchmark seed ${bench.seed}`);
   // A real-time run logs every input and gravity step, so it replays turn by turn like any other.
   if (run.mode !== "turn" && run.mode !== "realtime") problems.push(`mode must be "turn" or "realtime"`);
   if (bench && bench.disclosure && !["blind", "open-book"].includes(run.player && run.player.disclosure)) problems.push('player.disclosure must be "blind" or "open-book"');

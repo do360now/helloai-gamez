@@ -1,0 +1,11 @@
+{
+  "_note": "The six models helloai.com lists, as the neutral runner api-text-v1 plays them. reasoning follows the rules in helloai CLAUDE.md 'Game scores': the setting the model's own Elo was measured at (elo_source.config), else the provider's highest generally available setting with a stated fallback_reason. api_model null means nobody has confirmed the provider's model id yet; the runner refuses to play that model until it is filled from the provider's own docs.",
+  "models": [
+    { "id": "gemini", "name": "Gemini 4 Argon", "provider": "openai-compat", "base_url": null, "key_env": "GEMINI_API_KEY", "api_model": null, "reasoning": "high", "reasoning_source": "elo_config", "verified": false },
+    { "id": "claude", "name": "Claude Opus 5.5", "provider": "anthropic", "key_env": "ANTHROPIC_API_KEY", "api_model": "claude-opus-5-5", "reasoning": "high", "reasoning_source": "elo_config", "verified": true },
+    { "id": "fable", "name": "Claude Fable 5.2", "provider": "anthropic", "key_env": "ANTHROPIC_API_KEY", "api_model": "claude-fable-5-2", "reasoning": "max", "reasoning_source": "elo_config", "verified": true },
+    { "id": "muse", "name": "Muse Spark 1.3", "provider": "openai-compat", "base_url": null, "key_env": "MUSE_API_KEY", "api_model": null, "reasoning": "max", "reasoning_source": "elo_config", "verified": false },
+    { "id": "qwen", "name": "Qwen4-Max", "provider": "openai-compat", "base_url": null, "key_env": "DASHSCOPE_API_KEY", "api_model": null, "reasoning": null, "reasoning_source": "fallback_highest", "fallback_reason": "no_config", "verified": false },
+    { "id": "grok", "name": "Grok 4.7", "provider": "openai-compat", "base_url": null, "key_env": "XAI_API_KEY", "api_model": null, "reasoning": "xhigh", "reasoning_source": "elo_config", "verified": false }
+  ]
+}
