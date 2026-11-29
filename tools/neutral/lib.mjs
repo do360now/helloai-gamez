@@ -9,7 +9,9 @@ export const HARNESS_ID = "api-text-v1";
  * A safety cap on output, not a shared budget: providers count it differently (Anthropic, Meta and Qwen count
  * thinking toward it, xAI counts visible output only, and Gemini's compatible endpoint takes none). What the
  * harness can claim is that the cap never bound: every model ran at its reasoning setting and no answer was
- * cut off. Cut-off answers are counted in harness_stats.truncated and published.
+ * cut off. Cut-off answers are counted in harness_stats.truncated and published; helloai.com accepts a card
+ * result only with zero. If the gate shows truncation, raise this cap (CMC 2026-11-29), do not lower one
+ * model's thinking budget: that would change how the model plays.
  */
 export const OUTPUT_BUDGET = 64000;
 export const here = path.dirname(fileURLToPath(import.meta.url));
