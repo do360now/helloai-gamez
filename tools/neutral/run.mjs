@@ -23,7 +23,7 @@
 import { chromium } from "playwright";
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_ID, OUTPUT_BUDGET, harnessHash, loadBench, loadModels, opt, privateDir, readJson } from "./lib.mjs";
+import { HARNESS_ID, OUTPUT_BUDGET, harnessHash, loadBench, loadModels, opt, privateDir, readJson, root } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const [setId, modelId] = args;
@@ -46,6 +46,11 @@ const isStub = providerName === "stub";
 if (!isStub) {
   if (!model.api_model) throw new Error(`${model.id}: api_model is not set in neutral/models.json (confirm it from the provider's docs)`);
   if (!model.reasoning) throw new Error(`${model.id}: reasoning is not set in neutral/models.json`);
+}
+// A published set's seeds and replays are public: no model may play it afterwards (the 20261022 problem).
+// A model that missed a set (not run) needs a fresh set for everyone.
+if (await exists(path.join(root, "data/seed-sets", `${setId}.json`))) {
+  throw new Error(`${setId} is published (data/seed-sets/${setId}.json); its seeds are public. A late model needs a fresh seed set for every model.`);
 }
 // A card set with a real provider needs a passing gate earned under this exact runner and models.json.
 if (!isStub && set.purpose !== "gate") {
