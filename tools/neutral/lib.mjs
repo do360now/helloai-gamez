@@ -58,3 +58,18 @@ export async function harnessHash() {
   for (const f of files) h.update(f).update("\0").update(await readFile(path.join(here, f))).update("\0");
   return h.digest("hex").slice(0, 16);
 }
+
+/** helloai.com PLAY_NOT_RUN_WAIT_DAYS: a model with no API access may be left out only this long after the others finished. */
+export const NOT_RUN_WAIT_DAYS = 30;
+
+/** --without a,b -> ["a","b"]. */
+export function listOpt(args, name) {
+  const v = opt(args, name, "");
+  return v ? v.split(",").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+export function addDays(date, days) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

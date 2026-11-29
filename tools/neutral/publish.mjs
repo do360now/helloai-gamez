@@ -1,5 +1,8 @@
 // Publishes one seed set once every model in neutral/models.json has played all of it.
-//   node neutral/publish.mjs <set-id> [--private DIR] [--axis "spatial packing"] [--dry-run]
+//   node neutral/publish.mjs <set-id> [--private DIR] [--axis "spatial packing"] [--dry-run] [--without <model-id,...>]
+// --without leaves out listed models that could not be run (no API access, CMC 2026-11-29). It is refused until
+// NOT_RUN_WAIT_DAYS after the last run of the others, so the seeds stay private while a key may still arrive;
+// the export then lists those models in not_played and helloai.com shows them as "not run".
 // Writes, all at once:
 //   data/seed-sets/<set-id>.json                        the seeds, now public
 //   data/runs/<game>/<bench>/<set-id>/<model>-<seed>.json every run, replayable (verify.mjs checks them)
@@ -7,7 +10,7 @@
 // Refuses when any model is missing a seed, or when any run came from the offline stub.
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_ID, loadBench, loadModels, median, opt, privateDir, readJson, root } from "./lib.mjs";
+import { HARNESS_ID, NOT_RUN_WAIT_DAYS, addDays, listOpt, loadBench, loadModels, median, opt, privateDir, readJson, root } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const [setId] = args;
@@ -24,7 +27,10 @@ if (set.purpose !== "card") {
   process.exit(1);
 }
 const bench = await loadBench(set.benchmark);
-const models = await loadModels();
+const without = listOpt(args, "--without");
+const allModels = await loadModels();
+for (const id of without) if (!allModels.some((m) => m.id === id)) throw new Error(`--without ${id}: not in neutral/models.json`);
+const models = allModels.filter((m) => !without.includes(m.id));
 
 const problems = [];
 const byModel = {};
@@ -43,6 +49,17 @@ for (const m of models) {
     runs.push(run);
   }
   byModel[m.id] = runs;
+}
+if (without.length && !problems.length) {
+  const last = models.flatMap((m) => byModel[m.id].map((r) => r.date)).sort().at(-1);
+  const today = new Date().toISOString().slice(0, 10);
+  const until = addDays(last, NOT_RUN_WAIT_DAYS);
+  if (today < until) problems.push(`--without ${without.join(",")}: the ${NOT_RUN_WAIT_DAYS}-day wait after ${last} ends ${until}; the seeds stay private until then`);
+  for (const id of without) {
+    let started = [];
+    try { started = await readdir(path.join(priv, "runs", setId, id)); } catch {}
+    if (started.length) problems.push(`--without ${id}: it has runs on ${setId}; finish them instead`);
+  }
 }
 if (problems.length) {
   console.error(`not publishing ${setId}:\n- ${problems.join("\n- ")}`);
@@ -87,6 +104,7 @@ const summary = {
   seed_set: setId,
   seeds: set.seeds,
   results,
+  ...(without.length ? { not_played: without.map((id) => ({ model_id: id, reason: "no_api_access" })) } : {}),
 };
 
 // helloai.com refuses a result with more than 5% forced moves (PLAY_MAX_FALLBACK_SHARE in its data/play.ts).

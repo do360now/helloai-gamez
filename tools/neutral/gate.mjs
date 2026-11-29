@@ -9,7 +9,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { harnessHash, here, loadModels, privateDir, readJson } from "./lib.mjs";
+import { harnessHash, here, listOpt, loadModels, privateDir, readJson } from "./lib.mjs";
 
 const MAX_FALLBACK_SHARE = 0.05;
 const args = process.argv.slice(2);
@@ -26,7 +26,10 @@ if (set.purpose !== "gate") {
   process.exit(2);
 }
 let failed = 0;
-for (const m of await loadModels()) {
+// --without <ids>: models with no API access are left out of the gate; the pass records which models it covers.
+const without = listOpt(args, "--without");
+const covered = (await loadModels()).filter((m) => !without.includes(m.id));
+for (const m of covered) {
   const problems = [];
   const usage = { input_tokens: 0, output_tokens: 0, requests: 0 };
   let forced = 0, decisions = 0, truncated = 0, refusals = 0;
@@ -58,7 +61,7 @@ for (const m of await loadModels()) {
 if (!failed) {
   let commit = null;
   try { commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
-  const pass = { date: new Date().toISOString().slice(0, 10), gate_set: setId, harness_hash: await harnessHash(), runner_commit: commit, stub: allowStub };
+  const pass = { date: new Date().toISOString().slice(0, 10), gate_set: setId, harness_hash: await harnessHash(), runner_commit: commit, stub: allowStub, models: covered.map((m) => m.id) };
   await writeFile(path.join(priv, "gate-pass.json"), JSON.stringify(pass, null, 1) + "\n");
 }
 console.log(failed ? `gate failed for ${failed} model(s): do not start the paid set` : "gate passed (gate-pass.json written): multiply each model's tokens by 10 seeds and its prices for the cost to approve");

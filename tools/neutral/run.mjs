@@ -54,6 +54,7 @@ if (!isStub && set.purpose !== "gate") {
   if (!pass) throw new Error(`no gate pass: run a gate set first (seed-set.mjs --gate, run.mjs, gate.mjs)`);
   if (pass.stub) throw new Error("the gate pass came from an offline stub test; run a real gate");
   if (pass.harness_hash !== hash) throw new Error(`the gate pass (${pass.date}, ${pass.harness_hash}) is for another runner or models.json (now ${hash}); run a new gate`);
+  if (Array.isArray(pass.models) && !pass.models.includes(model.id)) throw new Error(`the gate pass does not cover ${model.id}; run a gate that includes it`);
 }
 const provider = await import(`./providers/${providerName}.mjs`);
 const reasoning = model.reasoning;
