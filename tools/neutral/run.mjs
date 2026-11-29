@@ -15,7 +15,9 @@
 //   re-applied and play continues from the next decision, so no decision is ever re-sampled. The reason is published.
 // - An answer that is not a legal action gets the error back, at most twice. After the third bad answer the
 //   runner plays the first legal placement and counts it in harness_stats.fallback_moves, which is published.
-//   Answers cut off by the output budget are counted separately in harness_stats.truncated.
+//   Answers cut off by the output budget are counted separately in harness_stats.truncated. A stream that broke
+//   after part of an answer is asked again (nothing was applied); each such partial is logged and counted in
+//   harness_stats.stream_retries, because the model sampled that decision more than once.
 // - The model that actually served each answer is recorded; a seed stops if it is not the listed model.
 // - Every request and answer goes to a private transcript (neutral/.private/transcripts/).
 import { chromium } from "playwright";
@@ -119,7 +121,7 @@ try {
     await page.waitForFunction(() => window.arcade && window.arcade.observe().ready);
     let obs = await page.evaluate(() => window.arcade.observe());
 
-    const stats = { decisions: 0, invalid_responses: 0, truncated: 0, refusals: 0, fallback_moves: 0, resumed_decisions: 0 };
+    const stats = { decisions: 0, invalid_responses: 0, truncated: 0, refusals: 0, fallback_moves: 0, resumed_decisions: 0, stream_retries: 0 };
     const servedModels = new Set();
     // Re-apply every decision the model already made; count what the transcript recorded.
     const accepted = log.filter((e) => e.type === "accepted");
@@ -128,6 +130,7 @@ try {
       if (e.truncated) stats.truncated++;
       if (e.stop_reason === "refusal") stats.refusals++;
       if (!e.valid) stats.invalid_responses++;
+      stats.stream_retries += e.discarded_partials?.length || 0;
     }
     for (const e of accepted) {
       obs = await page.evaluate((a) => window.arcade.act(a), e.action);
@@ -151,6 +154,7 @@ try {
         const p = prompt(obs, error);
         const answer = await provider.complete({ model, reasoning, system: SYSTEM, prompt: p, observation: obs, maxTokens: OUTPUT_BUDGET });
         if (answer.served_model) servedModels.add(answer.served_model);
+        stats.stream_retries += answer.discarded_partials?.length || 0;
         if (!servedOk(answer.served_model)) {
           await appendFile(transcript, JSON.stringify({ type: "answer", decision, try: tryNo + 1, prompt: p, ...answer, valid: false, error: "served by another model" }) + "\n");
           throw new Error(`${model.id}: answer served by ${answer.served_model}, not ${model.api_model}; seed ${seed} stopped`);

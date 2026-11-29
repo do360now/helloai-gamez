@@ -22,6 +22,9 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
     stream_options: { include_usage: true },
   });
   const started = Date.now();
+  // Partial answers from streams that broke: the decision is asked again (nothing was applied), so the
+  // model samples it more than once. Returned so the runner logs them and counts harness_stats.stream_retries.
+  const discarded = [];
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
@@ -39,10 +42,12 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
       if (attempt < RETRIES) { await backoff(attempt, res.headers.get("retry-after")); continue; }
     }
     if (!res.ok) throw new Error(`${model.id}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+    const partial = { text: "" };
     try {
-      return { ...(await readStream(res)), ms: Date.now() - started };
+      return { ...(await readStream(res, partial)), ms: Date.now() - started, discarded_partials: discarded };
     } catch (err) {
       // A stream that breaks before it finishes is a network failure: nothing was applied, so retry.
+      discarded.push({ text: partial.text, error: String(err.message || err).slice(0, 200) });
       if (attempt < RETRIES) { await backoff(attempt, null); continue; }
       throw err;
     }
@@ -50,7 +55,7 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
 }
 
 /** Reads an OpenAI-style SSE stream: content deltas, the finish reason, the model, and usage. */
-export async function readStream(res) {
+export async function readStream(res, partial = { text: "" }) {
   const decoder = new TextDecoder();
   let buffer = "", text = "", stop_reason = null, served_model = null, usage = null, done = false;
   for await (const chunk of res.body) {
@@ -67,7 +72,7 @@ export async function readStream(res) {
       if (json.model) served_model = json.model;
       if (json.usage) usage = json.usage;
       const choice = json.choices?.[0];
-      if (choice?.delta?.content) text += choice.delta.content;
+      if (choice?.delta?.content) { text += choice.delta.content; partial.text = text; }
       if (choice?.finish_reason) stop_reason = choice.finish_reason;
     }
   }

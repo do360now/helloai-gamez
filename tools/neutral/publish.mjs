@@ -76,6 +76,7 @@ const results = models.map((m) => {
     restarts: runs.reduce((a, r) => a + (r.restarts?.length || 0), 0),
     truncated: runs.reduce((a, r) => a + (r.harness_stats?.truncated || 0), 0),
     decisions: runs.reduce((a, r) => a + (r.harness_stats?.decisions || 0), 0),
+    stream_retries: runs.reduce((a, r) => a + (r.harness_stats?.stream_retries || 0), 0),
     fallback_moves: runs.reduce((a, r) => a + (r.harness_stats?.fallback_moves || 0), 0),
   };
 });
