@@ -6,7 +6,8 @@
 // The rules every model gets, so the column on helloai.com cards means one thing:
 // - The same system prompt and the same text board (observe().text), one single-turn request per decision.
 //   No tools, no code, no search, no conversation history: each request sees only the current board.
-// - The same output budget (OUTPUT_BUDGET tokens, thinking included) and each provider's default sampling.
+// - A safety cap on output (OUTPUT_BUDGET, counted differently per provider; recorded per run) that should
+//   never bind: cut-off answers are counted in harness_stats.truncated. Each provider's default sampling.
 // - The reasoning setting comes from models.json (helloai CLAUDE.md "Game scores" rules) and is recorded.
 // - One attempt per seed, and the first attempt counts. Transient API errors (429, 5xx, network) are retried
 //   inside the provider adapter, where the game does not move. If a seed still stops (a crash, a killed
@@ -186,7 +187,7 @@ try {
         model: isStub ? "stub" : model.api_model,
         served_models: [...servedModels].sort(),
         provider: providerName,
-        harness: `${HARNESS_ID}: tools/neutral/run.mjs, same prompt and text board for every model, one request per decision, no tools, no history, ${model.max_tokens_param === null ? "provider-default output cap" : `${OUTPUT_BUDGET}-token output cap (${model.max_tokens_param})`}, provider-default sampling`,
+        harness: `${HARNESS_ID}: tools/neutral/run.mjs, same prompt and text board for every model, one request per decision, no tools, no history, output safety cap ${model.max_tokens_param === null ? "provider default" : `${OUTPUT_BUDGET} (${model.max_tokens_param})`} with truncated answers counted, provider-default sampling`,
         harness_id: HARNESS_ID,
         output_budget: model.max_tokens_param === null ? null : OUTPUT_BUDGET,
         output_budget_param: model.max_tokens_param === undefined ? null : model.max_tokens_param,

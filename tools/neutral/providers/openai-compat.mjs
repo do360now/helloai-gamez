@@ -2,8 +2,11 @@
 // Per-provider fields come from models.json, read from each provider's own docs (docs_checked) and not yet
 // tried live (live_checked). `max_tokens_param: null` sends no output cap (the provider documents none on
 // this endpoint); a missing key falls back to `max_completion_tokens`.
-// Transient errors (429, 5xx, network) are retried here with backoff; the game does not move meanwhile, so a
-// retry is not a second attempt. Any other HTTP error stops the seed.
+// Streams (server-sent events), so no provider applies a lower non-streaming output limit (Gemini documents
+// one) and a long reasoning answer is not held to a single response timeout. Usage comes from the last chunk
+// (stream_options.include_usage).
+// Transient errors (429, 5xx, network, a stream that breaks) are retried here with backoff; the game does not
+// move meanwhile, so a retry is not a second attempt. Any other HTTP error stops the seed.
 const RETRIES = 8;
 
 export async function complete({ model, reasoning, system, prompt, maxTokens }) {
@@ -15,6 +18,8 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
     messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
     [model.reasoning_param || "reasoning_effort"]: reasoning,
     ...(model.max_tokens_param === null ? {} : { [model.max_tokens_param || "max_completion_tokens"]: maxTokens }),
+    stream: true,
+    stream_options: { include_usage: true },
   });
   const started = Date.now();
   for (let attempt = 0; ; attempt++) {
@@ -22,9 +27,9 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
     try {
       res = await fetch(`${model.base_url.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        headers: { "content-type": "application/json", accept: "text/event-stream", authorization: `Bearer ${key}` },
         body,
-        signal: AbortSignal.timeout(15 * 60 * 1000),
+        signal: AbortSignal.timeout(30 * 60 * 1000),
       });
     } catch (err) {
       if (attempt < RETRIES) { await backoff(attempt, null); continue; }
@@ -34,16 +39,40 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
       if (attempt < RETRIES) { await backoff(attempt, res.headers.get("retry-after")); continue; }
     }
     if (!res.ok) throw new Error(`${model.id}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-    const json = await res.json();
-    const choice = json.choices?.[0];
-    return {
-      text: choice?.message?.content ?? "",
-      stop_reason: choice?.finish_reason ?? null,
-      usage: json.usage ?? null,
-      served_model: json.model ?? null,
-      ms: Date.now() - started,
-    };
+    try {
+      return { ...(await readStream(res)), ms: Date.now() - started };
+    } catch (err) {
+      // A stream that breaks before it finishes is a network failure: nothing was applied, so retry.
+      if (attempt < RETRIES) { await backoff(attempt, null); continue; }
+      throw err;
+    }
   }
+}
+
+/** Reads an OpenAI-style SSE stream: content deltas, the finish reason, the model, and usage. */
+export async function readStream(res) {
+  const decoder = new TextDecoder();
+  let buffer = "", text = "", stop_reason = null, served_model = null, usage = null, done = false;
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") { done = true; continue; }
+      const json = JSON.parse(data);
+      if (json.error) throw new Error(`stream error: ${JSON.stringify(json.error).slice(0, 300)}`);
+      if (json.model) served_model = json.model;
+      if (json.usage) usage = json.usage;
+      const choice = json.choices?.[0];
+      if (choice?.delta?.content) text += choice.delta.content;
+      if (choice?.finish_reason) stop_reason = choice.finish_reason;
+    }
+  }
+  if (!done && stop_reason === null) throw new Error("stream ended before a finish reason");
+  return { text, stop_reason, usage, served_model };
 }
 
 function backoff(attempt, retryAfter) {

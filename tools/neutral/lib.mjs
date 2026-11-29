@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 
 export const HARNESS_ID = "api-text-v1";
 /**
- * One output budget for every provider, thinking included (on the Claude API thinking tokens count toward
- * max_tokens). Large enough that a max-effort answer is not cut off before its action line; an answer that
- * is cut off anyway is counted in harness_stats.truncated.
+ * A safety cap on output, not a shared budget: providers count it differently (Anthropic, Meta and Qwen count
+ * thinking toward it, xAI counts visible output only, and Gemini's compatible endpoint takes none). What the
+ * harness can claim is that the cap never bound: every model ran at its reasoning setting and no answer was
+ * cut off. Cut-off answers are counted in harness_stats.truncated and published.
  */
 export const OUTPUT_BUDGET = 64000;
 export const here = path.dirname(fileURLToPath(import.meta.url));

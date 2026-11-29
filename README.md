@@ -104,7 +104,7 @@ The column on helloai.com cards comes from one runner that treats every model th
 | `node neutral/run.mjs <set-id> <model-id>` | Plays every seed with one model from `neutral/models.json`. A started seed is never replayed, except with `--restart-after-infra-error "<reason>"`, which is published. `--provider stub` plays offline with the heuristic, for testing. |
 | `node neutral/publish.mjs <set-id>` | Once every model has played every seed: writes `data/seed-sets/<set-id>.json`, the runs under `data/runs/<game>/<bench>/<set-id>/`, and the summary `data/neutral/<set-id>.json` that helloai.com imports. |
 
-Each model runs at the reasoning setting its own LMArena Elo was measured at, or the provider's highest generally available setting when it has none, and the run records which. `verify.mjs` replays seed-set runs against the published seed set; they stay off the single-seed scoreboard.
+The output limit is a safety cap, not a shared budget (providers count it differently); every run records the cap it sent and counts any answer it cut off. Each model runs at the reasoning setting its own LMArena Elo was measured at, or the provider's highest generally available setting when it has none, and the run records which. `verify.mjs` replays seed-set runs against the published seed set; they stay off the single-seed scoreboard.
 
 ## Visitor counter
 
