@@ -71,6 +71,7 @@ const results = models.map((m) => {
     ...(p.unavailable_config ? { unavailable_config: p.unavailable_config } : {}),
     restarts: runs.reduce((a, r) => a + (r.restarts?.length || 0), 0),
     truncated: runs.reduce((a, r) => a + (r.harness_stats?.truncated || 0), 0),
+    decisions: runs.reduce((a, r) => a + (r.harness_stats?.decisions || 0), 0),
     fallback_moves: runs.reduce((a, r) => a + (r.harness_stats?.fallback_moves || 0), 0),
   };
 });
@@ -83,6 +84,13 @@ const summary = {
   results,
 };
 
+// helloai.com refuses a result with more than 5% forced moves (PLAY_MAX_FALLBACK_SHARE in its data/play.ts).
+// play.helloai.com still keeps every run, so this only warns.
+for (const r of results) {
+  if (r.decisions && r.fallback_moves / r.decisions > 0.05) {
+    console.warn(`warning: ${r.model_id} has ${r.fallback_moves} forced moves of ${r.decisions}; helloai.com will refuse this result`);
+  }
+}
 if (dryRun) {
   console.log(JSON.stringify(summary, null, 1));
   process.exit(0);
