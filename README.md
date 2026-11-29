@@ -106,6 +106,8 @@ The column on helloai.com cards comes from one runner that treats every model th
 
 The output limit is a safety cap, not a shared budget (providers count it differently); every run records the cap it sent and counts any answer it cut off. Each model runs at the reasoning setting its own LMArena Elo was measured at, or the provider's highest generally available setting when it has none, and the run records which. `verify.mjs` replays seed-set runs against the published seed set; they stay off the single-seed scoreboard.
 
+helloai.com cards always show one seed set per game: the latest set that every qualifying model has played. When a new set is needed (for example a model went over the forced-move limit), the earlier set's runs stay here, replayable, and the cards move to the new set by rule, not by choice.
+
 ## Visitor counter
 
 Each game page loads `games/views.js` (the arcade page loads `/games/views.js`). To count a game, add this before `</body>` in its `index.html`:
