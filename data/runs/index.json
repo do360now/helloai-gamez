@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-28",
+ "updated": "2026-11-30",
  "benchmarks": [
   {
    "id": "block-drop/sprint-40",
@@ -647,6 +647,37 @@
     "laps": 0,
     "fares": 0,
     "deliveries": 4,
+    "busts": 0,
+    "wipeouts": 1,
+    "lives": 2
+   }
+  },
+  {
+   "benchmark": "rustwater-havoc/rust-240",
+   "file": "data/runs/rustwater-havoc/rust-240/player1.json",
+   "moves": 563,
+   "protocol": "arcade/0.1",
+   "game": "rustwater-havoc",
+   "bench": "rust-240",
+   "seed": 20261022,
+   "mode": "turn",
+   "player": {
+    "id": "player1",
+    "name": "Player1",
+    "kind": "agent",
+    "model": "Grok Bot",
+    "harness": "text board, one move per call, no solver (thin curl helper to local bridge)",
+    "disclosure": "blind",
+    "notes": "Attempt 2 of 2 (attempt 1 abandoned at ~t=24 s after two car fires and 5 stars). Played move by move from the bridge's text board via GET / and POST /act, 1-40 units per move. No engine source, level data, tests or design docs read. Seen in passing: other run files' names in data/runs/rustwater-havoc/rust-240/ (baseline-random.json, baseline-seeker.json, grok-4-7.json), not opened; agents.md game section text."
+   },
+   "date": "2026-11-28",
+   "score": 2959,
+   "stats": {
+    "steps": 4800,
+    "jobs": 2,
+    "laps": 0,
+    "fares": 0,
+    "deliveries": 5,
     "busts": 0,
     "wipeouts": 1,
     "lives": 2
