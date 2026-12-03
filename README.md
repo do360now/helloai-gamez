@@ -108,6 +108,19 @@ The output limit is a safety cap, not a shared budget (providers count it differ
 
 helloai.com cards always show one seed set per game: the latest set that every qualifying model has played. When a new set is needed (for example a model went over the forced-move limit), the earlier set's runs stay here, replayable, and the cards move to the new set by rule, not by choice.
 
+### Local models
+
+The same runner and rules play models served on our own hardware (llama-server). They have their own registry (`neutral/models-local.json`), gate record and export folder (`data/neutral-local/`), and never reach the helloai.com cards.
+
+| Command | What it does |
+| --- | --- |
+| `node neutral/seed-set.mjs block-drop/sprint-40 <set-id> --local` | A local seed set. It is **reused** by later local models, also after publication. |
+| `node neutral/seed-set.mjs block-drop/sprint-40 <gate-id> --local --gate --n 1` | A throwaway gate seed. |
+| `LOCAL_API_KEY=local node neutral/run.mjs <set-id> <model-id> --local` | Plays every seed. A ten-seed set needs that model's gate pass. |
+| `node neutral/gate.mjs <gate-id> --local --only <model-id>` | Fails on unfinished, cut-off or wrong-model answers; warns on more than 5% forced moves; prints the projected time. |
+| `node neutral/baselines.mjs <set-id> --local` | El-Tetris and random on the same seeds. |
+| `node neutral/publish.mjs <set-id> --local --only <ids>` | Adds those models to `data/neutral-local/<set-id>.json`. A model is published once; one released after the seeds went public is marked. |
+
 ## Visitor counter
 
 Each game page loads `games/views.js` (the arcade page loads `/games/views.js`). To count a game, add this before `</body>` in its `index.html`:

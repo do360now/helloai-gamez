@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { complete } from "../neutral/providers/openai-compat.mjs";
+import { localHash } from "../neutral/lib.mjs";
 
 const tools = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(tools, "..");
@@ -204,4 +205,125 @@ test("--registry without --local is refused", async () => {
   const r = await script("run.mjs", ["card-c", "fake", "--registry", w.registry, "--private", w.priv, "--provider", "stub", "--base", base]);
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /--registry needs --local/);
+});
+
+// Gate, baselines and publish.
+const gate = (w, set, extra = []) => script("gate.mjs", [set, "--only", "fake", ...extra, ...w.local]);
+const passes = async (w) => (await json(path.join(w.priv, "gate-pass-local.json"))).models;
+
+test("local gate passes with a forced-move warning and records the model's hash", async () => {
+  reply = () => ({ content: "no idea" });
+  const w = await world();
+  await gateSet(w);
+  assert.equal((await play(w, "gate-x")).code, 0);
+  const g = await gate(w, "gate-x");
+  assert.equal(g.code, 0, g.stdout + g.stderr);
+  assert.match(g.stdout, /warning.*forced moves/i);
+  assert.match(g.stdout, /projected .* h/);
+  assert.equal((await passes(w)).fake.harness_hash, await localHash(w.registry, "fake"));
+});
+
+test("local gate fails on a truncated answer", async () => {
+  reply = () => ({ finish: "length" });
+  const w = await world();
+  await gateSet(w);
+  await play(w, "gate-x");
+  const g = await gate(w, "gate-x");
+  assert.equal(g.code, 1, g.stderr);
+  assert.match(g.stdout, /FAIL fake:.*truncated answers/);
+  assert.equal((await passes(w).catch(() => ({}))).fake, undefined);
+});
+
+test("editing another model's registry entry keeps this model's gate valid", async () => {
+  const w = await world([entry(), entry({ id: "other" })]);
+  const before = await localHash(w.registry, "fake");
+  await writeFile(w.registry, JSON.stringify({ models: [entry(), entry({ id: "other", released: "2027-01-01" })] }));
+  assert.equal(await localHash(w.registry, "fake"), before);
+  await writeFile(w.registry, JSON.stringify({ models: [entry({ released: "2027-01-01" })] }));
+  assert.notEqual(await localHash(w.registry, "fake"), before);
+});
+
+// Stub players on a ten-seed local set, with baselines: the shared starting point for the publish tests.
+async function played(models) {
+  const w = await world(models);
+  await ok("seed-set.mjs", ["block-drop/sprint-40", "local-q", "--n", "2", ...w.local]);
+  await ok("baselines.mjs", ["local-q", "--base", base, ...w.local]);
+  await ok("run.mjs", ["local-q", models[0].id, "--provider", "stub", "--base", base, ...w.local]);
+  return w;
+}
+const publish = (w, id, extra = []) => script("publish.mjs", ["local-q", "--only", id, "--allow-stub-for-tests", ...extra, ...w.local]);
+const exported = (w) => json(path.join(w.out, "data/neutral-local/local-q.json"));
+
+test("local publish writes data/neutral-local and nothing under data/neutral", async () => {
+  const w = await played([entry()]);
+  const p = await publish(w, "fake");
+  assert.equal(p.code, 0, p.stderr);
+  const e = await exported(w);
+  assert.equal(e.results[0].model_id, "fake");
+  assert.equal(e.results[0].n, 2);
+  assert.equal(e.results[0].did_not_qualify, false);
+  assert.equal(e.results[0].released_after_set_publication, false);
+  assert.equal(e.results[0].weights.quant, "Q8_0");
+  assert.deepEqual((await readdir(path.join(w.out, "data"))).sort(), ["neutral-local", "runs", "seed-sets"]);
+  const set = await json(path.join(w.out, "data/seed-sets/local-q.json"));
+  assert.equal(set.local, true);
+  assert.equal(set.published, e.published);
+  const runs = await readdir(path.join(w.out, "data/runs/block-drop/sprint-40/local-q"));
+  assert.equal(runs.length, 6); // one model and two baselines, two seeds each
+});
+
+test("baselines export both players with a score per seed", async () => {
+  const w = await played([entry()]);
+  assert.equal((await publish(w, "fake")).code, 0);
+  const b = (await exported(w)).baselines;
+  assert.deepEqual(b.map((x) => x.id).sort(), ["baseline-el-tetris", "baseline-random"]);
+  for (const x of b) assert.equal(x.scores.length, 2);
+});
+
+test("publishing a second model keeps the first result, the seeds and the published date; a repeat is refused", async () => {
+  const w = await played([entry(), entry({ id: "late", released: "2999-01-01" })]);
+  assert.equal((await publish(w, "fake")).code, 0);
+  const seedFile = path.join(w.out, "data/seed-sets/local-q.json");
+  await writeFile(seedFile, JSON.stringify({ ...(await json(seedFile)), published: "2020-01-01" }));
+  const first = (await exported(w)).results[0];
+  await ok("run.mjs", ["local-q", "late", "--provider", "stub", "--base", base, ...w.local]);
+  const p = await publish(w, "late");
+  assert.equal(p.code, 0, p.stderr);
+  const e = await exported(w);
+  assert.equal(e.published, "2020-01-01");
+  assert.equal((await json(seedFile)).published, "2020-01-01");
+  assert.deepEqual(e.results.find((r) => r.model_id === "fake"), first);
+  assert.equal(e.results.find((r) => r.model_id === "late").released_after_set_publication, true);
+  const again = await publish(w, "fake");
+  assert.notEqual(again.code, 0);
+  assert.match(again.stderr, /already published/);
+});
+
+test("more than 5% forced moves sets did_not_qualify, with tokens and time from the transcripts", async () => {
+  reply = () => ({ content: "no idea" });
+  const w = await world();
+  await ok("seed-set.mjs", ["block-drop/sprint-40", "local-q", "--n", "1", ...w.local]);
+  await ok("baselines.mjs", ["local-q", "--base", base, ...w.local]);
+  // A ten-seed set needs a gate first.
+  await gateSet(w);
+  await play(w, "gate-x");
+  assert.equal((await gate(w, "gate-x")).code, 0);
+  assert.equal((await play(w, "local-q")).code, 0);
+  const p = await script("publish.mjs", ["local-q", "--only", "fake", ...w.local]);
+  assert.equal(p.code, 0, p.stderr);
+  const [r] = (await exported(w)).results;
+  assert.equal(r.did_not_qualify, true);
+  assert.equal(r.input_tokens, 100 * r.decisions * 3);
+  assert.equal(r.output_tokens, 7 * r.decisions * 3);
+  assert.equal(r.invalid_responses, r.decisions * 3);
+  assert.ok(r.wall_seconds >= 0);
+});
+
+test("publish refuses a missing seed and writes nothing", async () => {
+  const w = await world();
+  await ok("seed-set.mjs", ["block-drop/sprint-40", "local-q", "--n", "1", ...w.local]);
+  const p = await publish(w, "fake");
+  assert.notEqual(p.code, 0);
+  assert.match(p.stderr, /fake: seed \d+ not played/);
+  assert.deepEqual(await readdir(w.out), []);
 });
