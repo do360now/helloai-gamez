@@ -1,0 +1,4 @@
+{
+ "_note": "Locally served models for the neutral runner (run.mjs --local), played under api-text-v1 on llama-server. Not helloai.com card models. released = the date the weights were published; weights pins what was actually served.",
+ "models": []
+}

@@ -31,8 +31,22 @@ export async function readJson(file) {
   return JSON.parse(await readFile(file, "utf8"));
 }
 
-export async function loadModels() {
-  return (await readJson(path.join(here, "models.json"))).models;
+export async function loadModels(file = path.join(here, "models.json")) {
+  return (await readJson(file)).models;
+}
+
+/** The model registry: models.json (the helloai.com cards), or with --local the locally served models. */
+export function registryFile(args) {
+  const local = args.includes("--local");
+  const custom = opt(args, "--registry", null);
+  if (custom && !local) throw new Error("--registry needs --local: card runs always use neutral/models.json");
+  if (!local) return path.join(here, "models.json");
+  return path.resolve(custom ?? path.join(here, "models-local.json"));
+}
+
+/** Root under which data/ is read and written (--out, default the repo). Games are always served from the repo. */
+export function outRoot(args) {
+  return path.resolve(opt(args, "--out", root));
 }
 
 export async function loadBench(id) {
@@ -53,8 +67,21 @@ export function median(xs) {
  * provider adapters. A gate pass is valid only for the fingerprint it was earned under.
  */
 export async function harnessHash() {
-  const files = ["models.json", "run.mjs", "lib.mjs", ...(await readdir(path.join(here, "providers"))).sort().map((f) => `providers/${f}`)];
-  const h = createHash("sha256");
+  return hashFiles(createHash("sha256"), ["models.json", ...(await runnerFiles())]);
+}
+
+/** The local counterpart: this model's registry entry plus the runner, so adding a model keeps other gates valid. */
+export async function localHash(file, modelId) {
+  const model = (await loadModels(file)).find((m) => m.id === modelId);
+  if (!model) throw new Error(`${modelId} is not in ${file}`);
+  return hashFiles(createHash("sha256").update(JSON.stringify(model)).update("\0"), await runnerFiles());
+}
+
+async function runnerFiles() {
+  return ["run.mjs", "lib.mjs", ...(await readdir(path.join(here, "providers"))).sort().map((f) => `providers/${f}`)];
+}
+
+async function hashFiles(h, files) {
   for (const f of files) h.update(f).update("\0").update(await readFile(path.join(here, f))).update("\0");
   return h.digest("hex").slice(0, 16);
 }

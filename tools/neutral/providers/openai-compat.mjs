@@ -14,9 +14,12 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
   const key = process.env[model.key_env];
   if (!key) throw new Error(`${model.id}: ${model.key_env} is not set`);
   const body = JSON.stringify({
+    // Per-model extras from the registry (for example chat_template_kwargs); they cannot replace the fields below.
+    ...model.extra_body,
     model: model.api_model,
     messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-    [model.reasoning_param || "reasoning_effort"]: reasoning,
+    // reasoning_param null: the setting is carried by extra_body (or the server), so no parameter is sent.
+    ...(model.reasoning_param === null ? {} : { [model.reasoning_param || "reasoning_effort"]: reasoning }),
     ...(model.max_tokens_param === null ? {} : { [model.max_tokens_param || "max_completion_tokens"]: maxTokens }),
     stream: true,
     stream_options: { include_usage: true },
@@ -57,7 +60,7 @@ export async function complete({ model, reasoning, system, prompt, maxTokens }) 
 /** Reads an OpenAI-style SSE stream: content deltas, the finish reason, the model, and usage. */
 export async function readStream(res, partial = { text: "" }) {
   const decoder = new TextDecoder();
-  let buffer = "", text = "", stop_reason = null, served_model = null, usage = null, done = false;
+  let buffer = "", text = "", reasoning_text = "", stop_reason = null, served_model = null, usage = null, done = false;
   for await (const chunk of res.body) {
     buffer += decoder.decode(chunk, { stream: true });
     let nl;
@@ -72,12 +75,14 @@ export async function readStream(res, partial = { text: "" }) {
       if (json.model) served_model = json.model;
       if (json.usage) usage = json.usage;
       const choice = json.choices?.[0];
+      // Kept for the transcript only; the action is parsed from content.
+      if (choice?.delta?.reasoning_content) reasoning_text += choice.delta.reasoning_content;
       if (choice?.delta?.content) { text += choice.delta.content; partial.text = text; }
       if (choice?.finish_reason) stop_reason = choice.finish_reason;
     }
   }
   if (!done && stop_reason === null) throw new Error("stream ended before a finish reason");
-  return { text, stop_reason, usage, served_model };
+  return { text, reasoning_text, stop_reason, usage, served_model };
 }
 
 function backoff(attempt, retryAfter) {
