@@ -5,11 +5,13 @@
 // Passes only when every model in neutral/models.json finished the seed with forced moves at or under 5%
 // (helloai.com's PLAY_MAX_FALLBACK_SHARE), no truncated answers, and only its listed model serving. It also sums
 // token usage from the transcripts: x10 seeds is the per-model input to the cost estimate CMC approves.
+// With --local --only <model-id> it gates one locally served model instead (local-gate.mjs).
 // A gate set is never published (publish.mjs is not run on it) and its seed is never reused.
 import { readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { harnessHash, here, listOpt, loadModels, privateDir, readJson } from "./lib.mjs";
+import { gateLocal } from "./local-gate.mjs";
 
 const MAX_FALLBACK_SHARE = 0.05;
 const args = process.argv.slice(2);
@@ -18,6 +20,8 @@ if (!setId) {
   console.error("usage: node neutral/gate.mjs <gate-set-id>");
   process.exit(2);
 }
+// Local models are gated one at a time, under their own rules and pass file.
+if (args.includes("--local")) process.exit(await gateLocal(setId, args));
 const priv = privateDir(args);
 const set = await readJson(path.join(priv, "seed-sets", `${setId}.json`));
 const allowStub = args.includes("--allow-stub-for-tests");

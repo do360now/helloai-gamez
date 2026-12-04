@@ -1,6 +1,7 @@
 // The neutral runner (harness id api-text-v1): plays every seed of one private seed set with one model.
 //   node neutral/run.mjs <set-id> <model-id> [--base http://127.0.0.1:8765] [--private DIR] [--provider stub]
-//                        [--restart-after-infra-error "<reason>"]
+//                        [--restart-after-infra-error "<reason>"] [--local] [--registry FILE] [--out DIR]
+// --local plays a locally served model (neutral/models-local.json) on a local seed set, under the same rules.
 // Serve the repo first (npm run serve). <model-id> is an id from neutral/models.json (the helloai.com ids).
 //
 // The rules every model gets, so the column on helloai.com cards means one thing:
@@ -23,7 +24,7 @@
 import { chromium } from "playwright";
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_ID, OUTPUT_BUDGET, harnessHash, loadBench, loadModels, opt, privateDir, readJson, root } from "./lib.mjs";
+import { HARNESS_ID, OUTPUT_BUDGET, harnessHash, loadBench, loadModels, localHash, opt, outRoot, privateDir, readJson, registryFile } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const [setId, modelId] = args;
@@ -36,10 +37,20 @@ const priv = privateDir(args);
 const restartReason = opt(args, "--restart-after-infra-error", null);
 const providerOverride = opt(args, "--provider", null);
 
-const set = await readJson(path.join(priv, "seed-sets", `${setId}.json`));
+const local = args.includes("--local");
+const registry = registryFile(args);
+const publishedFile = path.join(outRoot(args), "data/seed-sets", `${setId}.json`);
+const published = (await exists(publishedFile)) ? await readJson(publishedFile) : null;
+let set = await readJson(path.join(priv, "seed-sets", `${setId}.json`)).catch((err) => {
+  if (local && published?.local && err.code === "ENOENT") return null;
+  throw err;
+});
+set ??= { ...published, purpose: "card", benchmark: `${published.game}/${published.bench}` };
+if (local && !set.local) throw new Error(`${setId} is not a local seed set (make one with seed-set.mjs --local)`);
+if (!local && set.local) throw new Error(`${setId} is a local seed set; play it with --local`);
 const bench = await loadBench(set.benchmark);
 if (bench.game !== "block-drop") throw new Error("api-text-v1 has a prompt for block-drop only so far");
-const model = (await loadModels()).find((m) => m.id === modelId);
+const model = (await loadModels(registry)).find((m) => m.id === modelId);
 if (!model) throw new Error(`${modelId} is not in neutral/models.json`);
 const providerName = providerOverride || model.provider;
 const isStub = providerName === "stub";
@@ -47,13 +58,20 @@ if (!isStub) {
   if (!model.api_model) throw new Error(`${model.id}: api_model is not set in neutral/models.json (confirm it from the provider's docs)`);
   if (!model.reasoning) throw new Error(`${model.id}: reasoning is not set in neutral/models.json`);
 }
-// A published set's seeds and replays are public: no model may play it afterwards (the 20261022 problem).
-// A model that missed a set (not run) needs a fresh set for everyone.
-if (await exists(path.join(root, "data/seed-sets", `${setId}.json`))) {
+// A published card set's seeds and replays are public: no model may play it afterwards (the 20261022 problem).
+// A model that missed a set (not run) needs a fresh set for everyone. A local set is reused on purpose, so that
+// later local models can be compared; publish.mjs marks the ones released after it became public.
+if (published && !(local && published.local)) {
   throw new Error(`${setId} is published (data/seed-sets/${setId}.json); its seeds are public. A late model needs a fresh seed set for every model.`);
 }
+if (published && published.seeds.join() !== set.seeds.join()) throw new Error(`${setId}: the private and published seeds differ`);
 // A card set with a real provider needs a passing gate earned under this exact runner and models.json.
-if (!isStub && set.purpose !== "gate") {
+if (!isStub && set.purpose !== "gate" && local) {
+  const pass = (await readJson(path.join(priv, "gate-pass-local.json")).catch(() => null))?.models?.[model.id];
+  const hash = await localHash(registry, model.id);
+  if (!pass) throw new Error(`no local gate pass for ${model.id}: run a gate set first (seed-set.mjs --local --gate, run.mjs, gate.mjs)`);
+  if (pass.harness_hash !== hash) throw new Error(`the gate pass for ${model.id} (${pass.date}, ${pass.harness_hash}) is for another runner or registry entry (now ${hash}); run a new gate`);
+} else if (!isStub && set.purpose !== "gate") {
   const pass = await readJson(path.join(priv, "gate-pass.json")).catch(() => null);
   const hash = await harnessHash();
   if (!pass) throw new Error(`no gate pass: run a gate set first (seed-set.mjs --gate, run.mjs, gate.mjs)`);
@@ -197,6 +215,7 @@ try {
         model: isStub ? "stub" : model.api_model,
         served_models: [...servedModels].sort(),
         provider: providerName,
+        ...(local ? { weights: model.weights, released: model.released } : {}),
         harness: `${HARNESS_ID}: tools/neutral/run.mjs, same prompt and text board for every model, one request per decision, no tools, no history, output safety cap ${model.max_tokens_param === null ? "provider default" : `${OUTPUT_BUDGET} (${model.max_tokens_param})`} with truncated answers counted, provider-default sampling`,
         harness_id: HARNESS_ID,
         output_budget: model.max_tokens_param === null ? null : OUTPUT_BUDGET,
