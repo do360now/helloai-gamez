@@ -1,4 +1,54 @@
 {
  "_note": "Locally served models for the neutral runner (run.mjs --local), played under api-text-v1 on llama-server. Not helloai.com card models. released = the date the weights were published; weights pins what was actually served.",
- "models": []
+ "models": [
+  {
+   "id": "prelude-sft",
+   "name": "Prelude 9B SFT v0.2 (experimental)",
+   "provider": "openai-compat",
+   "base_url": "http://127.0.0.1:8090/v1",
+   "key_env": "LOCAL_API_KEY",
+   "reasoning_source": "local_highest",
+   "max_tokens_param": "max_tokens",
+   "api_model": "prelude-9b-sft-v0.2",
+   "reasoning": "thinking on",
+   "reasoning_param": null,
+   "extra_body": {
+    "chat_template_kwargs": {
+     "enable_thinking": true
+    }
+   },
+   "released": "2026-11-06",
+   "weights": {
+    "repo": "openeurollm/Prelude-SFT-Propella-Excellent-v0.2",
+    "revision": "5daebfa0c217444383ddb6403cfd80612e3f4ab8",
+    "quant": "Q8_0",
+    "sha256": "143e927cec442f377c8e4e483ba2cd0d43d61282e1e55f3260afa0240b30963b",
+    "llama_tag": "b10639",
+    "context": 32768,
+    "gpu_layout": "layer split: Linux RTX 5060 + Windows RTX 5060 over RPC (10.10.10.2:50052)"
+   }
+  },
+  {
+   "id": "gpt-oss-20b",
+   "name": "gpt-oss-20b",
+   "provider": "openai-compat",
+   "base_url": "http://127.0.0.1:8090/v1",
+   "key_env": "LOCAL_API_KEY",
+   "reasoning_source": "local_highest",
+   "max_tokens_param": "max_tokens",
+   "api_model": "gpt-oss-20b",
+   "reasoning": "high",
+   "reasoning_param": "reasoning_effort",
+   "released": "2025-08-05",
+   "weights": {
+    "repo": "ggml-org/gpt-oss-20b-GGUF",
+    "revision": "e1dc459feff9",
+    "quant": "MXFP4",
+    "sha256": "be37a636aca0fc1aae0d32325f82f6b4d21495f06823b5fbc1898ae0303e9935",
+    "llama_tag": "b10639",
+    "context": 32768,
+    "gpu_layout": "layer split: Linux RTX 5060 + Windows RTX 5060 over RPC (10.10.10.2:50052)"
+   }
+  }
+ ]
 }
