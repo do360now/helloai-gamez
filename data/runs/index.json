@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02",
+ "updated": "2026-12-04",
  "benchmarks": [
   {
    "id": "block-drop/sprint-40",
@@ -568,6 +568,34 @@
     "disclosure": "blind"
    },
    "date": "2026-10-22"
+  },
+  {
+   "benchmark": "night-shift/case-150",
+   "file": "data/runs/night-shift/case-150/claude-opus-5-5.json",
+   "moves": 94,
+   "protocol": "arcade/0.1",
+   "game": "night-shift",
+   "bench": "case-150",
+   "seed": 20261022,
+   "mode": "turn",
+   "player": {
+    "id": "claude-opus-5-5",
+    "name": "Claude Opus 5.5",
+    "kind": "llm",
+    "model": "claude-opus-5-5",
+    "harness": "Claude Code session: read the game text through tools/agents/bridge.mjs, one typed command at a time, no code or search",
+    "notes": "Played by the model in a Claude Code session through tools/agents/bridge.mjs, one typed command at a time from the game text; no code or search to choose moves. Blind: world.json, the game source, design docs and the other runs' action lists were not read (only agents.md and the other runs' player notes). Read verb usages from observe() once. One attempt, no deaths. Missed one 5-point item.",
+    "disclosure": "blind"
+   },
+   "date": "2026-12-04",
+   "score": 95,
+   "stats": {
+    "maxScore": 100,
+    "commands": 94,
+    "moves": 90,
+    "deaths": 0,
+    "won": 1
+   }
   },
   {
    "benchmark": "night-shift/case-150",
