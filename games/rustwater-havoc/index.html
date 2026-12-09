@@ -224,6 +224,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -870,6 +871,28 @@ function onFace(geo, face, cx, cz, hw, hd, along) {
   const ox = nx ? nx * hw : along, oz = nz ? nz * hd : along;
   geo.translate(cx + ox, 0, cz + oz); return geo;
 }
+// Rooftop props modelled with sculta (tools/rustwater/sculta/*.sc, built to assets/sculta/*.glb). Each GLB is baked into ONE
+// vertex-coloured geometry (all parts merged, material colours become vertex colours), so a prop costs no extra draw calls.
+// A missing or broken file just means no props; the game does not depend on them.
+const sculptGeos = {}, sculptMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.25, envMapIntensity: 0.6 });
+try {
+  const gl = new GLTFLoader();
+  await Promise.all(['crate', 'barrel', 'tower'].map(async name => {
+    const g = await gl.loadAsync(`./assets/sculta/${name}.glb`), parts = [];
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(m => {
+      if (!m.isMesh) return;
+      let geo = m.geometry.clone(); if (geo.index) geo = geo.toNonIndexed();
+      geo.applyMatrix4(m.matrixWorld);
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+      const c = m.material.color, n = geo.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(geo);
+    });
+    if (parts.length) sculptGeos[name] = mergeGeometries(parts);
+  }));
+} catch (e) { console.warn('sculta props not loaded', e); }
+const sculptRand = mulberry32(2026), sculptSpots = { crate: [], barrel: [], tower: [] };   // own stream: never touches mrand/drand
 const geoBuckets = {}, roofBuckets = {}, trimBuckets = {}, awningBuckets = awningMats.map(() => []);
 const wetGeos = [], siltGeos = [];
 const propGeos = [], rustGeos = [], darkGeos = [], metalGeos = [], ironGeos = [], woodGeos = [], skyGeos = [];
@@ -886,6 +909,13 @@ const signSpots = [];
 const STYLE_BY_DIST = { old: ['brick', 'brick', 'tan', 'teal'], heights: ['tan', 'teal', 'brick', 'concrete'], mill: ['mill', 'mill', 'concrete', 'brick'], glass: ['glass', 'glass', 'concrete', 'teal'], quay: ['mill', 'brick', 'concrete'] };
 const HEIGHT_BY_DIST = { old: [9, 22], heights: [10, 26], mill: [7, 13], glass: [20, 58], quay: [6, 12] };
 function roofDetails(style, cx, cz, w, d, h, dist) {
+  if (style !== 'glass') {   // sculta props: purely visual, on the roof where nothing can reach them
+    const sr = sculptRand, SP = (m = 3) => [cx + (sr() - 0.5) * (w - m * 2), cz + (sr() - 0.5) * (d - m * 2)];
+    if (dist === 'mill' || dist === 'quay') {
+      if (w > 9 && d > 9 && sr() < 0.18) { const [x, z] = SP(4); sculptSpots.tower.push([x, h, z, sr() * 6.28]); }
+      if (sr() < 0.5) for (let i = 0, n = 1 + Math.floor(sr() * 3); i < n; i++) { const [x, z] = SP(2); sculptSpots[sr() < 0.5 ? 'barrel' : 'crate'].push([x, h, z, sr() * 6.28]); }
+    } else if (sr() < 0.12) { const [x, z] = SP(2); sculptSpots[sr() < 0.5 ? 'barrel' : 'crate'].push([x, h, z, sr() * 6.28]); }
+  }
   const R = (a, b2) => a + drand() * (b2 - a), spot = (m = 2.5) => [cx + R(-0.5, 0.5) * (w - m * 2), cz + R(-0.5, 0.5) * (d - m * 2)];
   const nAC = Math.floor(R(0, w * d > 300 ? 4 : 2.4));
   for (let i = 0; i < nAC; i++) {   // air-con units with a fan grille
@@ -1034,6 +1064,15 @@ for (const k in geoBuckets) addMerged(geoBuckets[k], facadeMats[k]);
 for (const k in roofBuckets) addMerged(roofBuckets[k], roofMats[k]);
 for (const k in trimBuckets) addMerged(trimBuckets[k], trimMats[k]);
 awningBuckets.forEach((g, i) => addMerged(g, awningMats[i]));
+{   // sculta props: one InstancedMesh per kind, vertex colours through sculptMat
+  const o3 = new THREE.Object3D();
+  for (const k in sculptGeos) {
+    const sp = sculptSpots[k]; if (!sp.length) continue;
+    const im = new THREE.InstancedMesh(sculptGeos[k], sculptMat, sp.length); im.castShadow = true; im.receiveShadow = true;
+    sp.forEach(([x, y, z, ry], i) => { o3.position.set(x, y, z); o3.rotation.set(0, ry, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); });
+    scene.add(im);
+  }
+}
 addMerged(propGeos, propMat); addMerged(rustGeos, rustMat); addMerged(darkGeos, darkMat);
 addMerged(wetGeos, new THREE.MeshStandardMaterial({ color: '#262b20', roughness: 0.3, envMapIntensity: 0.9 }), false);
 addMerged(siltGeos, new THREE.MeshStandardMaterial({ color: '#5e5442', roughness: 0.95 }), false);
@@ -3809,7 +3848,7 @@ function stateHash() {   // test hook: a fingerprint of everything the rules rea
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(16) + ':' + cars.length + ':' + peds.length;
 }
-window.__rustwater = { simStep, tick, stateHash, keys, press: onPress, seed: () => SEED, reseed: n => { SEED = n >>> 0; seedStreams(); }, get state() { return state; }, cars, peds, player, M, W, startGame, dentCar, damageCar, nodes, sigState, makeCar, TX, SAL, RACE_GATE, salDeliver, fastForward, busStops, props, get time() { return time; }, get heat() { return heat; } };
+window.__rustwater = { sculptSpots, simStep, tick, stateHash, keys, press: onPress, seed: () => SEED, reseed: n => { SEED = n >>> 0; seedStreams(); }, get state() { return state; }, cars, peds, player, M, W, startGame, dentCar, damageCar, nodes, sigState, makeCar, TX, SAL, RACE_GATE, salDeliver, fastForward, busStops, props, get time() { return time; }, get heat() { return heat; } };
 
 // ---------- Agent mode: window.arcade (protocol in /agents.md). The world only moves inside apply(): n units of 0.25 s, 5 simulation steps each.
 const AG = { started: false, announced: false, steps: 0, limit: 0, events: [] };
