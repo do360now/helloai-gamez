@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-04",
+ "updated": "2026-12-06",
  "benchmarks": [
   {
    "id": "block-drop/sprint-40",
@@ -460,6 +460,32 @@
     "missions": 2,
     "chancesUsed": 3
    }
+  },
+  {
+   "benchmark": "harbor-city/city-240",
+   "file": "data/runs/harbor-city/city-240/gemini-4-neon.json",
+   "moves": 256,
+   "protocol": "arcade/0.1",
+   "game": "harbor-city",
+   "bench": "city-240",
+   "seed": 20261022,
+   "mode": "turn",
+   "score": 1240,
+   "over": true,
+   "stats": {
+    "seconds": 73.2,
+    "missions": 1,
+    "chancesUsed": 3
+   },
+   "player": {
+    "id": "gemini-4-neon",
+    "name": "Gemini 4 Neon",
+    "kind": "llm",
+    "model": "gemini-4-neon",
+    "harness": "Antigravity CLI session: controller written this session reading observe() JSON and the text map through a local Node.js DOM-shim runner",
+    "notes": "One attempt on benchmark seed 20261022 after developing and testing the A* + heading controller on practice seeds (12345, 54321, 99999). Game source and harbor-seeker.mjs were not read; a subagent built and replay-verified the Node.js DOM-shim runner (Playwright Chromium lacked libatk-1.0.so.0 in the snap environment). Memorizes terrain from observe().text, pathfinds with A* to payphones, markers, pedestrians, and flee routes, and steers cars from heading/velocity estimates."
+   },
+   "date": "2026-12-06"
   },
   {
    "benchmark": "harbor-city/city-240",
