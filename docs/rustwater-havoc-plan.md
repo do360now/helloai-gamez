@@ -684,6 +684,21 @@ If 6a goes fast, 6b can follow in the same sitting.
 
 ---
 
+## Side work: sculta props (2026-12-09, not a plan session)
+
+Props modelled with [sculta](https://github.com/wrong-nebula/sculta) (headless Rust 3D engine, GPL-3.0-or-later) and exported to GLB.
+
+- **What shipped** (merged to `main`, deployed, not pushed): rooftop crates, barrels and watchtowers (`ec8d878`, visual only), and street-level fuel tanks (6), ruined walls (8) and scaffolding (14) (`0309d6d`, collidable).
+- **How:** `tools/rustwater/sculta/*.sc|*.sculta` are the sources; `build.sh` rebuilds `games/rustwater-havoc/assets/sculta/*.glb` (`SCULTA=/path/to/sculta ./build.sh`). Built with sculta commit `ef4024e` (v0.4.6 plus 103 commits); the three street props were written by a Gemini reviewer and rebuild byte-identical.
+- **In the game:** `index.html` loads the GLBs with the vendored r160 GLTFLoader, bakes each into one vertex-coloured geometry, and draws it as one `InstancedMesh` (`sculptMat`). Grep `sculptGeos`, `sculptSpots`, `sculptStreet`. A failed load means no props, not a broken game.
+- **Placement:** own random streams (`mulberry32(2026)` for roofs, `mulberry32(2027)` for the street), so `mrand`/`drand` are untouched. Street props skip `reserved` tiles and use circle obstacles of type `pole`, like the signal poles.
+- **Licence rule:** sculta is a build-time tool only. Never bundle its WASM/npm package (`sculta-3d`) into the game. The exported GLBs are plain geometry.
+- **Benchmark:** the street props change the obstacle set, so the `rust-240` state hashes and baselines (seeker $2,003 and the rest) are stale. `sim.mjs` passes (same seed, same hash). Re-run the baselines before comparing any new run. `flow.mjs` matches the pre-change scores; its header's $4,050 is stale (the script ends at $3,350 for M4).
+- **Cost, unresolved:** about 55k extra triangles per pass (the instance groups are never culled, because one bounding sphere spans the town). Draw-call counts from `shot.mjs` were too noisy to compare (hiding the props sometimes raised the count). First fix to try if a real GPU is slow: fewer scaffolds (14 to about 10).
+- **Not tested:** a car hitting a tank, a real GPU, flat PBR concrete (the ruined wall looks sterile without a texture).
+
+---
+
 ## Not planned as sessions
 
 - **Push to origin:** whenever the user says so.
