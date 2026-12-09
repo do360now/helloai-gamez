@@ -1,0 +1,45 @@
+# Ruined Concrete Wall Section (post-apocalyptic mill town)
+# Dimensions: ~4.2m wide x 0.75m deep x ~2.7m tall, Z-up, meters
+
+# Concrete base footing
+footing = box(4.2, 0.75, 0.25, z0=0)
+  | bevel(top_rim, 0.04, segs=1)
+  | mat("concrete_dark", color=(0.36, 0.35, 0.33), roughness=0.92)
+
+# Main damaged wall slab: jagged top cutouts that extend past top edge (no floating islands!)
+_breach_top1 = box(1.5, 0.8, 1.4, at=(1.35, 0, 2.55), rot=(0, -16, 0))
+_breach_top2 = box(1.0, 0.8, 1.0, at=(-1.15, 0, 2.75), rot=(0, 20, 0))
+_breach_mid = box(0.95, 0.8, 0.85, at=(-0.15, 0, 1.35), rot=(0, 6, 0))
+_step_right = box(1.0, 0.8, 1.5, at=(1.85, 0, 2.10), rot=(0, -24, 0))
+
+wall = box(3.8, 0.38, 2.45, at=(0.1, 0, 0), z0=0.23)
+  | cut(_breach_top1)
+  | cut(_breach_top2)
+  | cut(_breach_mid)
+  | cut(_step_right)
+  | mat("concrete_weathered", color=(0.52, 0.50, 0.46), roughness=0.88)
+
+# Side concrete pilaster column (intact end cap, cleanly taller than cut left edge)
+pilaster = box(0.48, 0.54, 2.48, at=(-1.82, 0, 0), z0=0.23)
+  | bevel(vertical, 0.03, segs=1)
+  | mat("concrete_pilaster", color=(0.45, 0.44, 0.41), roughness=0.90)
+
+# Exposed rusted rebar rods sticking out of the broken top & breach
+rebar = [
+  cyl(0.014, 0.52, segs=8, at=(0.62, -0.05, 2.02), rot=(8, 18, 0)),
+  cyl(0.014, 0.48, segs=8, at=(0.95, 0.05, 1.88), rot=(-12, 24, 0)),
+  cyl(0.014, 0.56, segs=8, at=(1.32, -0.02, 1.62), rot=(5, -18, 0)),
+  cyl(0.014, 0.42, segs=8, at=(-1.05, 0.04, 2.24), rot=(-10, -22, 0)),
+  cyl(0.014, 0.45, segs=8, at=(-0.55, 0.0, 1.45), rot=(0, 78, 5)),
+  cyl(0.014, 0.38, segs=8, at=(0.25, -0.04, 1.22), rot=(6, -82, 0))
+] | mat("rusted_rebar", color=(0.42, 0.20, 0.12), metallic=0.65, roughness=0.78)
+
+# Fallen concrete rubble chunks at the base (on both sides)
+rubble = [
+  box(0.42, 0.32, 0.22, at=(0.85, 0.52, 0), rot=(6, 12, 24), z0=0),
+  box(0.30, 0.26, 0.18, at=(1.35, 0.44, 0), rot=(-8, 5, -35), z0=0),
+  box(0.36, 0.28, 0.20, at=(-0.25, -0.52, 0), rot=(10, -7, 15), z0=0),
+  box(0.24, 0.22, 0.15, at=(0.22, 0.58, 0), rot=(-5, 14, 48), z0=0),
+  box(0.48, 0.30, 0.24, at=(-0.95, 0.48, 0), rot=(4, -10, -18), z0=0)
+] | bevel(all, 0.03, segs=1)
+  | mat("concrete_rubble", color=(0.48, 0.46, 0.43), roughness=0.92)

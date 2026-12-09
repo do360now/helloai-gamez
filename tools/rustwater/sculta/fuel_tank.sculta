@@ -1,0 +1,56 @@
+# Rusted Industrial Fuel Tank (post-apocalyptic mill town)
+# Dimensions: ~3.8m long x 1.8m wide x ~2.2m tall, Z-up, meters
+
+# Concrete containment pad
+pad = box(4.2, 2.0, 0.18, z0=0)
+  | bevel(top_rim, 0.03, segs=1)
+  | mat("concrete_pad", color=(0.40, 0.39, 0.37), roughness=0.92)
+
+# Two steel cradle saddles supporting the cylindrical tank
+_tank_cutout = cyl(0.68, 4.4, segs=24, axis=x, at=(0, 0, 1.15))
+saddles = [
+  box(0.26, 1.35, 0.95, at=(-1.05, 0, 0), z0=0.16),
+  box(0.26, 1.35, 0.95, at=(1.05, 0, 0), z0=0.16)
+] | cut(_tank_cutout)
+  | mat("dark_steel", color=(0.24, 0.23, 0.22), metallic=0.72, roughness=0.68)
+
+# Main horizontal cylindrical tank body with domed end caps and welded seam bands
+_body = cyl(0.68, 3.0, segs=32, axis=x, at=(0, 0, 1.15))
+_cap_l = sphere(0.68, segs=24, rings=12) | scale(0.45, 1.0, 1.0) | move(-1.5, 0, 1.15)
+_cap_r = sphere(0.68, segs=24, rings=12) | scale(0.45, 1.0, 1.0) | move(1.5, 0, 1.15)
+_bands = [
+  cyl(0.705, 0.06, segs=32, axis=x, at=(-0.6, 0, 1.15)),
+  cyl(0.705, 0.06, segs=32, axis=x, at=(0.6, 0, 1.15))
+]
+tank = _body | add(_cap_l) | add(_cap_r) | add(_bands)
+  | smooth(35)
+  | mat("rusted_tank", color=(0.50, 0.26, 0.16), metallic=0.58, roughness=0.74)
+
+# Top inspection manway hatch with bolt ring
+_hatch_neck = cyl(0.26, 0.24, segs=20, at=(-0.25, 0, 1.85))
+_hatch_lid = cyl(0.32, 0.06, segs=20, at=(-0.25, 0, 1.98))
+_bolts = [cyl(0.018, 0.04, segs=6, at=(-0.25 + 0.28 * cos(2 * pi * i / 8), 0.28 * sin(2 * pi * i / 8), 2.02)) for i in range(8)]
+hatch = _hatch_neck | add(_hatch_lid) | add(_bolts)
+  | mat("weathered_iron", color=(0.30, 0.26, 0.24), metallic=0.78, roughness=0.62)
+
+# Vent pipe & shutoff valve assembly on top right
+_vent_pipe = tube([(0.95, 0, 1.78), (0.95, 0, 2.28), (1.12, 0, 2.28), (1.12, 0, 2.14)], r=0.045)
+_valve_stem = cyl(0.03, 0.22, segs=12, at=(0.45, 0, 1.90))
+_valve_wheel = torus(0.11, 0.018, segs=16, rings=8, at=(0.45, 0, 2.02))
+piping = _vent_pipe | add(_valve_stem) | add(_valve_wheel)
+  | mat("pipe_rust", color=(0.38, 0.22, 0.15), metallic=0.70, roughness=0.65)
+
+# Side access steel ladder
+_rails = [
+  cyl(0.022, 1.75, segs=10, at=(-0.72, -0.78, 0), z0=0.16),
+  cyl(0.022, 1.75, segs=10, at=(-0.32, -0.78, 0), z0=0.16)
+]
+_rungs = [cyl(0.016, 0.42, segs=8, axis=x, at=(-0.52, -0.78, 0.36 + i * 0.28)) for i in range(6)]
+_brackets = [
+  box(0.04, 0.24, 0.04, at=(-0.72, -0.66, 0.72)),
+  box(0.04, 0.24, 0.04, at=(-0.32, -0.66, 0.72)),
+  box(0.04, 0.24, 0.04, at=(-0.72, -0.66, 1.56)),
+  box(0.04, 0.24, 0.04, at=(-0.32, -0.66, 1.56))
+]
+ladder = _rails | add(_rungs) | add(_brackets)
+  | mat("ladder_steel", color=(0.34, 0.33, 0.31), metallic=0.80, roughness=0.58)

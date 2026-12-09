@@ -6,4 +6,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 S=${SCULTA:-sculta}
-for n in crate barrel tower; do "$S" eval --scene --out "../../../games/rustwater-havoc/assets/sculta/$n.glb" "$n.sc" >/dev/null; echo "built $n.glb"; done
+for src in crate.sc barrel.sc tower.sc fuel_tank.sculta scaffolding.sculta ruined_wall.sculta; do
+  n=${src%.*}; "$S" eval --scene --out "../../../games/rustwater-havoc/assets/sculta/$n.glb" "$src" >/dev/null; echo "built $n.glb"
+done
