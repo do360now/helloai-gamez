@@ -1,0 +1,6 @@
+l1 = box(0.15,0.15,5,at=(-1.2,-1.2,2.5)) | mat("steel",color=(0.25,0.27,0.3),metallic=0.5,roughness=0.6)
+l2 = box(0.15,0.15,5,at=(1.2,-1.2,2.5)) | mat("steel",color=(0.25,0.27,0.3),metallic=0.5,roughness=0.6)
+l3 = box(0.15,0.15,5,at=(-1.2,1.2,2.5)) | mat("steel",color=(0.25,0.27,0.3),metallic=0.5,roughness=0.6)
+l4 = box(0.15,0.15,5,at=(1.2,1.2,2.5)) | mat("steel",color=(0.25,0.27,0.3),metallic=0.5,roughness=0.6)
+deck = box(3.2,3.2,0.15,at=(0,0,5.075)) | mat("deck",color=(0.3,0.22,0.15),roughness=0.9)
+cabin = box(2.4,2.4,1.4,at=(0,0,5.85)) | shell(0.1,open_top=false) | mat("wall",color=(0.4,0.35,0.28),roughness=0.9)

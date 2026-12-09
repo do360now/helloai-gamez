@@ -120,6 +120,8 @@ The folder is the source; nothing is generated. About 900 KB in all, most of it 
 | `vendor/three.module.min.js` | Three.js r160, unmodified (MIT, see `vendor/LICENSE`) |
 | `vendor/BufferGeometryUtils.js` | Three.js r160 addon, unmodified, used to merge building geometry |
 | `vendor/addons/` | Three.js r160 post-processing addons, unmodified: EffectComposer, RenderPass, ShaderPass, MaskPass, UnrealBloomPass, OutputPass and their shaders |
+| `vendor/addons/loaders/GLTFLoader.js` | Three.js r160 GLTFLoader, unmodified except its one import path (`../utils/BufferGeometryUtils.js` became `three/addons/utils/BufferGeometryUtils.js`, to match the import map) |
+| `assets/sculta/*.glb` | Rooftop props (crate, barrel, watchtower) modelled with sculta and baked at load into one vertex-coloured geometry each. Sources and the rebuild script are in `tools/rustwater/sculta/`. Purely visual: no collision, own random stream, so agent-mode hashes are unchanged. If a file fails to load the game runs without them. sculta is GPL-3.0-or-later and is a build-time tool only; it is not part of the game |
 | `card.jpg` | Landing-page card, a screenshot of Ferris Green in the game |
 
 ## Graphics quality
