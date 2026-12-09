@@ -1,0 +1,77 @@
+# Industrial Steel Scaffolding Bay (2-tier, post-apocalyptic mill town)
+# Dimensions: 2.4m wide x 1.2m deep x 3.6m tall, Z-up, meters
+
+w = 2.4
+d = 1.2
+h = 3.6
+r_pole = 0.026
+r_brace = 0.018
+
+# Steel base plates at the 4 corners
+base_plates = box(0.18, 0.18, 0.025, at=[
+  (-w/2, -d/2, 0), (w/2, -d/2, 0),
+  (-w/2,  d/2, 0), (w/2,  d/2, 0)
+], z0=0)
+  | mat("base_steel", color=(0.28, 0.27, 0.26), metallic=0.80, roughness=0.65)
+
+# 4 vertical standards + horizontal ledgers + transoms + top guardrails
+_standards = [
+  cyl(r_pole, h, segs=12, at=(-w/2, -d/2, 0), z0=0.02),
+  cyl(r_pole, h, segs=12, at=( w/2, -d/2, 0), z0=0.02),
+  cyl(r_pole, h, segs=12, at=(-w/2,  d/2, 0), z0=0.02),
+  cyl(r_pole, h, segs=12, at=( w/2,  d/2, 0), z0=0.02)
+]
+_ledgers = [
+  cyl(r_pole * 0.85, w, segs=10, axis=x, at=(0, -d/2, z)) for z in range(1, 4)
+]
+_ledgers_back = [
+  cyl(r_pole * 0.85, w, segs=10, axis=x, at=(0,  d/2, z)) for z in range(1, 4)
+]
+# Let's place exact tier heights (0.35, 1.85, 3.05, 3.55) using explicit list
+_horz = [
+  cyl(0.022, w, segs=10, axis=x, at=(0, -d/2, 0.35)),
+  cyl(0.022, w, segs=10, axis=x, at=(0,  d/2, 0.35)),
+  cyl(0.022, w, segs=10, axis=x, at=(0, -d/2, 1.85)),
+  cyl(0.022, w, segs=10, axis=x, at=(0,  d/2, 1.85)),
+  cyl(0.022, w, segs=10, axis=x, at=(0, -d/2, 2.85)),
+  cyl(0.022, w, segs=10, axis=x, at=(0,  d/2, 2.85)),
+  cyl(0.022, w, segs=10, axis=x, at=(0, -d/2, 3.45)),
+  cyl(0.022, w, segs=10, axis=x, at=(0,  d/2, 3.45)),
+  cyl(0.022, d, segs=10, axis=y, at=(-w/2, 0, 0.35)),
+  cyl(0.022, d, segs=10, axis=y, at=( w/2, 0, 0.35)),
+  cyl(0.022, d, segs=10, axis=y, at=(-w/2, 0, 1.85)),
+  cyl(0.022, d, segs=10, axis=y, at=( w/2, 0, 1.85)),
+  cyl(0.022, d, segs=10, axis=y, at=(-w/2, 0, 2.85)),
+  cyl(0.022, d, segs=10, axis=y, at=( w/2, 0, 2.85)),
+  cyl(0.022, d, segs=10, axis=y, at=(-w/2, 0, 3.45)),
+  cyl(0.022, d, segs=10, axis=y, at=( w/2, 0, 3.45))
+]
+
+# Diagonal X cross-braces on back face (both tiers)
+_braces = [
+  tube([(-w/2, d/2, 0.35), (w/2, d/2, 1.85)], r=r_brace),
+  tube([( w/2, d/2, 0.35), (-w/2, d/2, 1.85)], r=r_brace),
+  tube([(-w/2, d/2, 1.85), (w/2, d/2, 3.45)], r=r_brace),
+  tube([( w/2, d/2, 1.85), (-w/2, d/2, 3.45)], r=r_brace)
+]
+
+frame = _standards | add(_horz) | add(_braces)
+  | mat("galv_rusted_steel", color=(0.44, 0.42, 0.38), metallic=0.78, roughness=0.58)
+
+# Weathered wooden walkway planks on tier 1 (z=1.87) and tier 2 (z=2.87)
+planks = [
+  box(2.36, 0.25, 0.045, at=(0, -0.36, 0), z0=1.87),
+  box(2.36, 0.25, 0.045, at=(0, -0.08, 0), z0=1.87),
+  box(2.36, 0.25, 0.045, at=(0,  0.20, 0), z0=1.87),
+  box(2.36, 0.25, 0.045, at=(0, -0.36, 0), z0=2.87),
+  box(2.36, 0.25, 0.045, at=(0, -0.08, 0), z0=2.87),
+  box(2.36, 0.25, 0.045, at=(0,  0.20, 0), z0=2.87),
+  box(2.36, 0.25, 0.045, at=(0,  0.46, 0), z0=2.87)
+] | bevel(all, 0.008, segs=1)
+  | mat("weathered_wood", color=(0.46, 0.34, 0.22), roughness=0.86)
+
+# Toe-boards on upper walkway
+toeboards = [
+  box(2.34, 0.03, 0.14, at=(0, -0.56, 0), z0=2.91),
+  box(2.34, 0.03, 0.14, at=(0,  0.56, 0), z0=2.91)
+] | mat("painted_hazard_wood", color=(0.68, 0.48, 0.14), roughness=0.80)

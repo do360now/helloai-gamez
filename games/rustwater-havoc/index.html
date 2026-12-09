@@ -877,7 +877,7 @@ function onFace(geo, face, cx, cz, hw, hd, along) {
 const sculptGeos = {}, sculptMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.25, envMapIntensity: 0.6 });
 try {
   const gl = new GLTFLoader();
-  await Promise.all(['crate', 'barrel', 'tower'].map(async name => {
+  await Promise.all(['crate', 'barrel', 'tower', 'fuel_tank', 'scaffolding', 'ruined_wall'].map(async name => {
     const g = await gl.loadAsync(`./assets/sculta/${name}.glb`), parts = [];
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(m => {
@@ -1067,7 +1067,7 @@ awningBuckets.forEach((g, i) => addMerged(g, awningMats[i]));
 {   // sculta props: one InstancedMesh per kind, vertex colours through sculptMat
   const o3 = new THREE.Object3D();
   for (const k in sculptGeos) {
-    const sp = sculptSpots[k]; if (!sp.length) continue;
+    const sp = sculptSpots[k]; if (!sp || !sp.length) continue;
     const im = new THREE.InstancedMesh(sculptGeos[k], sculptMat, sp.length); im.castShadow = true; im.receiveShadow = true;
     sp.forEach(([x, y, z, ry], i) => { o3.position.set(x, y, z); o3.rotation.set(0, ry, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); });
     scene.add(im);
@@ -1333,6 +1333,45 @@ const props = [], propIMs = {};
     propIMs[k] = im; scene.add(im);
   }
   for (const b of obstBuckets.values()) for (const o of b) if (o.type === 'prop') { o.obj = new THREE.Object3D(); o.obj.position.set(o.x, 0, o.z); o.obj.rotation.y = o.ry; o.down = false; props.push(o); }
+}
+// Sculta street set pieces (collidable): fuel tanks and ruined walls in open yards, scaffolding on sidewalks against buildings.
+// Placed from their own random stream, so nothing else moves; they do change the obstacle set, so rust-240 baselines need re-running.
+const sculptStreet = [];   // [kind, x, z, ry], exposed through window.__rustwater for tests
+{
+  const sr = mulberry32(2027);
+  const KINDS = {   // circles are local [dx, dz] offsets from the model centre; r covers the model's half depth
+    fuel_tank: { circles: [[-1.15, 0], [0, 0], [1.15, 0]], r: 1.0, tile: TILE.LOT, want: 6 },
+    ruined_wall: { circles: [[-1.4, 0], [0, 0], [1.4, 0]], r: 0.8, tile: TILE.LOT, want: 8 },
+    scaffolding: { circles: [[-0.6, 0], [0.6, 0]], r: 0.75, tile: TILE.SIDE, want: 14 },
+  };
+  const perKind = {};
+  for (const k in KINDS) {
+    if (!sculptGeos[k]) continue;
+    const K = KINDS[k], cand = [];
+    for (let tz = 0; tz < MAP; tz++) for (let tx = 0; tx < MAP; tx++) if (tileAt(tx, tz) === K.tile && !reserved[tz * MAP + tx]) cand.push([tx, tz]);
+    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(sr() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+    const spots = perKind[k] = [];
+    for (const [tx, tz] of cand) {
+      if (spots.length >= K.want) break;
+      let ry = sr() * Math.PI, x = (tx + 0.3 + sr() * 0.4) * T, z = (tz + 0.3 + sr() * 0.4) * T;
+      if (k === 'scaffolding') {   // stand against a building: long side along the wall
+        const bz = tileAt(tx, tz - 1) === TILE.BLD ? -1 : tileAt(tx, tz + 1) === TILE.BLD ? 1 : 0, bx = tileAt(tx - 1, tz) === TILE.BLD ? -1 : tileAt(tx + 1, tz) === TILE.BLD ? 1 : 0;
+        if (!bz && !bx) continue;
+        if (bz) { ry = 0; z = (tz + (bz < 0 ? 0 : 1)) * T - bz * 1.1; } else { ry = Math.PI / 2; x = (tx + (bx < 0 ? 0 : 1)) * T - bx * 1.1; }
+      }
+      const cs = K.circles.map(([dx, dz]) => [x + dx * Math.cos(ry) + dz * Math.sin(ry), z - dx * Math.sin(ry) + dz * Math.cos(ry)]);
+      if (!cs.every(([cx, cz]) => [[0, 0], [K.r, 0], [-K.r, 0], [0, K.r], [0, -K.r]].every(([ox, oz]) => tileW(cx + ox, cz + oz) === K.tile) && !circleHitsWorldStatic(cx, cz, K.r))) continue;
+      spots.push([x, z, ry]); sculptStreet.push([k, x, z, ry]);
+      for (const [cx, cz] of cs) addObst({ type: 'pole', x: cx, z: cz, r: K.r });
+    }
+  }
+  const o3 = new THREE.Object3D();
+  for (const k in perKind) {
+    const sp = perKind[k]; if (!sp.length) continue;
+    const im = new THREE.InstancedMesh(sculptGeos[k], sculptMat, sp.length); im.castShadow = true; im.receiveShadow = true;
+    sp.forEach(([x, z, ry], i) => { o3.position.set(x, 0, z); o3.rotation.set(0, ry, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); });
+    scene.add(im);
+  }
 }
 function circleHitsWorldStatic(x, z, r) {
   for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (isSolid(tileW(x + dx, z + dz))) return true;
@@ -3848,7 +3887,7 @@ function stateHash() {   // test hook: a fingerprint of everything the rules rea
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(16) + ':' + cars.length + ':' + peds.length;
 }
-window.__rustwater = { sculptSpots, simStep, tick, stateHash, keys, press: onPress, seed: () => SEED, reseed: n => { SEED = n >>> 0; seedStreams(); }, get state() { return state; }, cars, peds, player, M, W, startGame, dentCar, damageCar, nodes, sigState, makeCar, TX, SAL, RACE_GATE, salDeliver, fastForward, busStops, props, get time() { return time; }, get heat() { return heat; } };
+window.__rustwater = { sculptSpots, sculptStreet, simStep, tick, stateHash, keys, press: onPress, seed: () => SEED, reseed: n => { SEED = n >>> 0; seedStreams(); }, get state() { return state; }, cars, peds, player, M, W, startGame, dentCar, damageCar, nodes, sigState, makeCar, TX, SAL, RACE_GATE, salDeliver, fastForward, busStops, props, get time() { return time; }, get heat() { return heat; } };
 
 // ---------- Agent mode: window.arcade (protocol in /agents.md). The world only moves inside apply(): n units of 0.25 s, 5 simulation steps each.
 const AG = { started: false, announced: false, steps: 0, limit: 0, events: [] };
